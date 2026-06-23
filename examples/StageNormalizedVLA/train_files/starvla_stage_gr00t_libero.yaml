@@ -1,0 +1,144 @@
+run_id: starvla_stage_gr00t_libero
+run_root_dir: playground/Checkpoints
+seed: 42
+wandb_entity: your_wandb_entity
+wandb_project: llavavla
+is_debug: false
+
+framework:
+  name: QwenStageGR00T
+  qwenvl:
+    base_vlm: ./playground/Pretrained_models/Qwen3-VL-4B-Instruct
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: 2560
+  action_model:
+    action_model_type: DiT-B
+    action_hidden_dim: 1024
+    hidden_size: 1024
+    add_pos_embed: true
+    max_seq_len: 1024
+    action_dim: 7
+    state_dim: 7
+    action_horizon: 8
+    past_action_window_size: 0
+    repeated_diffusion_steps: 8
+    noise_beta_alpha: 1.5
+    noise_beta_beta: 1.0
+    noise_s: 0.999
+    num_timestep_buckets: 1000
+    num_inference_timesteps: 4
+    num_target_vision_tokens: 32
+    diffusion_model_cfg:
+      cross_attention_dim: 2560
+      dropout: 0.2
+      final_dropout: true
+      interleave_self_attention: true
+      norm_type: "ada_norm"
+      num_layers: 16
+      output_dim: 1024
+      positional_embeddings: null
+
+  stage_world_model:
+    enabled: true
+    num_stages: 16
+    hidden_dim: 1024
+    num_stage_tokens: 1
+    action_conditioning: true
+    loss_weight: 0.1
+    dynamics_loss_weight: 0.0
+    stage_tracker_loss_weight: 0.05
+    reward_alpha: 0.1
+    use_stage_tracker: true
+    stage_teacher_forcing_ratio: 0.9
+    tracker_history_length: 2
+    history_image_key: stage_history_image
+    target_mode: stage_completion
+    condition_mode: stage_goal
+    use_stage_condition: true
+    stage_id_key: stage_id
+    goal_latent_keys:
+      - stage_goal_latent
+      - stage_end_latent
+      - stage_target_latent
+    stage_end_image_key: stage_end_image
+    fixed_horizon_latent_key: fixed_horizon_latent
+    fixed_horizon_image_key: fixed_horizon_image
+    latent_artifact_path: null
+    latent_artifact_vector: target_delta
+
+  stage_flow_optimization:
+    enabled: false
+    reward_weighting: true
+    beta: 1.0
+    weight_min: 0.25
+    weight_max: 4.0
+    reward_warmup_steps: 1000
+    proximal_weight: 0.05
+    use_reference_action_head: true
+    require_pretrained_reference: true
+
+datasets:
+  vla_data:
+    dataset_py: lerobot_datasets
+    include_state: false
+    data_root_dir: playground/Datasets/LEROBOT_LIBERO_DATA
+    data_mix: libero_goal
+    action_type: delta_qpos
+    CoT_prompt: >-
+      Your task is {instruction}. To identify the key objects for your task.
+      Locate their bounding boxes in [x1,y1,x2,y2] format.
+    per_device_batch_size: 16
+    load_all_data_for_training: true
+    video_backend: torchvision_av
+    stage_history:
+      offsets: [-4, -2]
+    # Optional offline Video-LLM stage supervision. When enabled, each record
+    # should define trajectory_id/episode_index, start, end, stage/stage_id,
+    # and optional confidence/evidence fields.
+    stage_annotations:
+      path: null
+      confidence_threshold: 0.0
+      merge_short_stages: 0
+      smooth_label_flips: 0
+      video_fps: null
+      timestamp_unit: seconds
+      include_stage_end_image: true
+      stage_name_to_id:
+        approach: 0
+        contact: 1
+        grasp: 2
+        manipulate: 3
+        transfer: 4
+        release: 5
+    fixed_horizon_target:
+      horizon: 8
+      # SPF experiments enable this to supervise D(z_t, a_{t:t+C}).
+      include_target_image: false
+
+trainer:
+  max_train_steps: 100000
+  num_warmup_steps: 5000
+  save_interval: 5000
+  eval_interval: 100
+  learning_rate:
+    base: 2.5e-05
+    qwen_vl_interface: 1.0e-05
+    action_model: 1.0e-04
+    stage_world_model: 1.0e-04
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1.0e-06
+  freeze_modules: ''
+  max_grad_norm: 1.0
+  weight_decay: 0.0
+  logging_frequency: 10
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 1
+
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1.0e-08
+    weight_decay: 1.0e-08
+
+  save_format: pt

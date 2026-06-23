@@ -1,0 +1,75 @@
+# Local agent and editor state
+.agents/
+.codex/
+.idea/
+.vscode/
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Local secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build and package artifacts
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Local datasets, downloaded models, and generated annotations
+playground/
+datasets/
+data/
+
+# Training and evaluation outputs
+checkpoints/
+outputs/
+results/
+experiments/
+runs/
+wandb/
+tf-logs/
+logs/
+*.log
+
+# Model weights and exported runtimes
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.tflite
+*.gguf
+
+# Large dataset and recording formats
+*.parquet
+*.arrow
+*.tfrecord
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.mp4
+*.avi
+*.mov
+*.webm
+
+# OS metadata
+.DS_Store
+Thumbs.db

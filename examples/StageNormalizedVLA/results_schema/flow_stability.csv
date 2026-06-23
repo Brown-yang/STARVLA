@@ -1,0 +1,1 @@
+experiment,seed,checkpoint,config,beta,weight_min,weight_max,proximal_weight,loss_nan_count,grad_norm_max,success_rate,artifact_path
