@@ -22,6 +22,12 @@ class _Processor:
 
 
 class StagePolicyWrapperTest(unittest.TestCase):
+    def test_policy_server_exposes_cpu_device_override(self):
+        from deployment.model_server.server_policy import build_argparser
+
+        args = build_argparser().parse_args(["--ckpt_path", "demo.pt", "--device", "cpu"])
+        self.assertEqual(args.device, "cpu")
+
     def test_preserves_stage_rollout_diagnostics(self):
         wrapper = PolicyServerWrapper.__new__(PolicyServerWrapper)
         wrapper._framework = _Framework()

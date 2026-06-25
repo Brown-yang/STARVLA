@@ -39,7 +39,9 @@ data/
 checkpoints/
 outputs/
 results/
-experiments/
+# Root-level generated experiment outputs. Source-controlled experiment
+# utilities live under examples/*/experiments/.
+/experiments/
 runs/
 wandb/
 tf-logs/

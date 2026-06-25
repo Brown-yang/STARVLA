@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /data/starVLA/.claude/hooks/save_session.py",
+            "timeout": 30,
+            "statusMessage": "Archiving session transcript"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /data/starVLA/.claude/hooks/save_session.py",
+            "timeout": 30,
+            "statusMessage": "Archiving session transcript"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -92,13 +92,19 @@ datasets:
       Locate their bounding boxes in [x1,y1,x2,y2] format.
     per_device_batch_size: 16
     load_all_data_for_training: true
-    video_backend: torchvision_av
+    # Direct PyAV closes each container deterministically. In the current
+    # 96-GB host-memory quota this is stable with two persistent workers,
+    # whereas torchvision VideoReader workers eventually fail allocation.
+    video_backend: pyav
+    num_workers: 2
+    prefetch_factor: 1
+    multiprocessing_context: spawn
     stage_history:
       offsets: [-4, -2]
     stage_annotations:
       # Absolute because LeRobot resolves relative annotation paths under the
       # dataset directory. Override this path when moving the workspace.
-      path: /data/starVLA/playground/StageAnnotations/libero_goal_videollm.jsonl
+      path: /data/starVLA/playground/StageAnnotations/libero_goal_videollm_canonical.jsonl
       confidence_threshold: 0.2
       merge_short_stages: 2
       smooth_label_flips: 1

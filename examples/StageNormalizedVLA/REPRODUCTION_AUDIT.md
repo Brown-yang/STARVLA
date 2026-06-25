@@ -102,7 +102,8 @@ Run the full method:
 
 ```bash
 export BC_CHECKPOINT=/path/to/qwen_gr00t_bc_baseline.pt
-accelerate launch starVLA/training/train_starvla.py \
+PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH} \
+accelerate launch -m starVLA.training.train_starvla \
   --config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml \
   --datasets.vla_data.stage_annotations.path meta/stage_annotations.jsonl \
   --datasets.vla_data.fixed_horizon_target.include_target_image true \
@@ -115,7 +116,8 @@ accelerate launch starVLA/training/train_starvla.py \
 Export latent transition vectors for clustering evidence:
 
 ```bash
-accelerate launch starVLA/training/train_starvla.py \
+PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH} \
+accelerate launch -m starVLA.training.train_starvla \
   --config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml \
   --datasets.vla_data.stage_annotations.path meta/stage_annotations.jsonl \
   --framework.stage_world_model.latent_artifact_path paper/results/stage_transition_latents.csv \
@@ -183,7 +185,7 @@ env -u CUDA_DEVICE_MEMORY_SHARED_CACHE -u NVIDIA_VISIBLE_DEVICES \
 Expected result in the current lightweight environment:
 
 ```text
-50 tests, OK
+59 tests, OK
 ```
 
 Real LeRobot dataloader verification was also run against the available
@@ -230,14 +232,98 @@ is deliberately labeled plumbing validation: the snapshot was not a trained BC
 policy and cannot be used for paper results. The trainer and runtime preflight
 continue to reject full SPF runs without `trainer.pretrained_checkpoint`.
 
-The LeRobot manifest builder produced 428 valid LIBERO Goal video records. A
-real CPU Video-LLM smoke with Qwen3-VL-4B, eight uniformly sampled frames, and
-trajectory 0 produced five non-overlapping stages covering all 112 robot steps
-(`approach`, `grasp`, `manipulate`, `transfer`, `release`) with confidence
-0.85--0.95. Annotation took 40.48 seconds. At that measured rate, the complete
-428-trajectory pass is roughly 4.8 CPU-hours. The annotator now appends each
-trajectory immediately and supports `--resume`, so the long job can be restarted
-without losing completed annotations.
+The LeRobot manifest builder produced 428 valid LIBERO Goal video records. The
+Qwen3-VL-4B CPU annotation pass is now complete: the post-processed canonical
+artifact contains 1,933 non-overlapping semantic segments spanning all 428
+trajectories and all 52,042 robot steps. The merged timing log contains one
+successful record per trajectory and sums to 9.98 CPU model-hours. The local
+artifacts are:
+
+```text
+playground/StageAnnotations/libero_goal_videollm_canonical.jsonl
+playground/StageAnnotations/libero_goal_videollm_timing.jsonl
+playground/StageAnnotations/libero_goal_videollm_summary.json
+```
+
+An empty-stage response discovered on trajectory 125 previously bypassed
+retries while being marked successful. Empty stage lists are now rejected
+inside the retry loop; the repaired pipeline completed trajectory 125 and the
+full coverage check passes.
+
+The published Qwen2.5 LIBERO GR00T step-30k action head was loaded with
+`strict=True` into the dedicated 2048-dimensional compatibility config. A real
+five-step CPU trainer pilot (batch size 2, one repeated diffusion step, frozen
+VLM, no checkpoint save) then ran against the complete Video-LLM annotation
+artifact. Every step logged active SPF weighting, stage/proximal/dynamics/
+tracker losses, finite gradients, and nonzero progress rewards. The pilot had
+zero non-finite losses and maximum gradient norm 16.712421. These artifacts are
+under:
+
+```text
+playground/Pilots/stage_qwen25_full_spf_cpu_pilot_5step_20260623/
+```
+
+This is integration evidence, not a paper training result: it uses only five
+CPU optimization steps, disables final checkpoint saving, and does not include
+benchmark evaluation.
+
+A subsequent A100 pilot validated the actual CUDA/FlashAttention path with the
+production micro-batch (`per_device_batch_size=16`) and eight repeated flow
+samples. Twenty consecutive optimizer steps completed in 178.73 seconds with
+zero non-finite losses, maximum gradient norm 9.967782, active reward clipping,
+and nonzero proximal/dynamics/tracker losses. The final logged progress reward
+was positive (`0.06220`). The run and normalized summaries are under:
+
+```text
+playground/Pilots/stage_qwen25_full_spf_gpu_stability_20step_w0_20260623/
+```
+
+Within the current 96 GB host-memory quota, both `torchvision_av` and the first
+direct-PyAV implementation eventually failed allocation in persistent workers.
+The direct implementation was retaining an early-terminated Cython decode
+generator and letting libdav1d choose an unbounded automatic decoder thread
+count. It now explicitly closes the generator and codec context and defaults
+each decoder to one thread. Two stress tests then read 100 batches / 1,600
+samples without an allocation failure: 81.15 seconds with no worker and 52.84
+seconds with two spawned workers.
+
+The repaired loader subsequently completed a 100/100-step A100 training gate
+using the production micro-batch of 16, eight repeated flow samples, two PyAV
+workers, and active SPF from step one. The run took 386.30 seconds (0.1073 GPU
+hours), had zero non-finite loss/gradient values, maximum gradient norm
+25.964863, and mean post-warm-up data wait of 0.901 ms. Action loss moved from
+1.52778 to 0.46546 and the final progress reward was 0.33129. Normalized
+stability and cost summaries are under:
+
+```text
+playground/Pilots/stage_qwen25_full_spf_gpu_pyav_fixed_100step_20260623/
+```
+
+This remains an integration/stability gate, not a paper result: it trains for
+only 100 steps, saves no final checkpoint, and has no benchmark rollout. The
+Qwen2.5 compatibility config now uses `video_backend: pyav`, `num_workers: 2`,
+`prefetch_factor: 1`, and the `spawn` multiprocessing context.
+
+The formal training launcher now uses a fixed run ID, 5,000-step checkpoints,
+and restores a companion trainer-state file containing AdamW moments and the
+LR scheduler. Weight-only legacy checkpoints still resume with an explicit
+warning and step-adjusted scheduler. This avoids silently changing optimizer
+dynamics after a long-run interruption.
+
+The LIBERO evaluator was also exercised end to end with the published Qwen2.5
+GR00T step-30k BC checkpoint: CPU/bfloat16 policy server, websocket transport,
+training-time action unnormalization, EGL simulator, and structured JSONL/CSV
+output. A one-task/one-episode smoke completed the `open the middle drawer of
+the cabinet` rollout successfully in 109 environment steps with 14 policy
+calls and 1.088-second mean CPU inference latency. The artifact is under:
+
+```text
+playground/EvalResults/qwen25_bc_smoke/
+```
+
+The 1/1 success is only integration evidence and must not be reported as a
+benchmark rate. Formal LIBERO evaluation still requires 50 trials for all 10
+tasks and multiple seeds.
 
 The default shell Python lacks several declared dependencies; the command above
 uses the available environment with the repository's pinned Transformers and

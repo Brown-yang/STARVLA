@@ -48,9 +48,19 @@ from starVLA.training.trainer_utils.config_tracker import AccessTrackedConfig, w
 from starVLA.training.trainer_utils.metrics import collect_scalar_metrics
 from starVLA.training.trainer_utils.trainer_tools import TrainerUtils, build_param_lr_groups, setup_optimizer_and_scheduler, normalize_dotlist_args
 
-deepspeed_plugin = DeepSpeedPlugin()
-accelerator = Accelerator(deepspeed_plugin=deepspeed_plugin)
-accelerator.print(accelerator.state)
+def build_accelerator() -> Accelerator:
+    """Create the training accelerator only in the trainer process.
+
+    DataLoader workers launched with ``spawn`` import this module. Keeping
+    accelerator construction out of module scope prevents each worker from
+    initializing a CUDA context and consuming model-scale host/GPU memory.
+    """
+
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    deepspeed_plugin = DeepSpeedPlugin() if torch.cuda.is_available() and world_size > 1 else None
+    accelerator = Accelerator(deepspeed_plugin=deepspeed_plugin)
+    accelerator.print(accelerator.state)
+    return accelerator
 
 # Sane Defaults
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -81,7 +91,8 @@ def prepare_data(cfg, accelerator, output_dir) -> DataLoader:
     vla_train_dataloader = build_dataloader(cfg=cfg, dataset_py=cfg.datasets.vla_data.dataset_py)
 
     accelerator.dataloader_config.dispatch_batches = False
-    dist.barrier()
+    if dist.is_initialized():
+        dist.barrier()
     return vla_train_dataloader
 
 
@@ -94,7 +105,7 @@ def setup_optimizer_and_scheduler(model, cfg) -> Tuple[torch.optim.Optimizer, to
         betas=tuple(cfg.trainer.optimizer.betas),
         weight_decay=cfg.trainer.optimizer.weight_decay,
         eps=cfg.trainer.optimizer.eps,
-        fused=True,
+        fused=torch.cuda.is_available(),
     )
 
     if dist.is_initialized() and dist.get_rank() == 0:
@@ -124,6 +135,8 @@ class VLATrainer(TrainerUtils):
         self.accelerator = accelerator
 
         self.completed_steps = 0
+        self.resume_trainer_state_path = None
+        self._restored_trainer_state = False
         self.total_batch_size = self._calculate_total_batch_size()
 
     def prepare_training(self):
@@ -137,7 +150,6 @@ class VLATrainer(TrainerUtils):
         self._save_initial_configs()
 
         self._init_checkpointing()
-        self._adjust_lr_scheduler_for_resume()
 
         freeze_modules = (
             self.config.trainer.freeze_modules
@@ -153,6 +165,8 @@ class VLATrainer(TrainerUtils):
             self.optimizer,
             self.vla_train_dataloader,
         )
+        self._restore_trainer_state()
+        self._adjust_lr_scheduler_for_resume()
 
         self._init_wandb()
 
@@ -227,6 +241,9 @@ class VLATrainer(TrainerUtils):
             if resume_from_checkpoint:
                 self.resume_from_checkpoint = resume_from_checkpoint
                 self.model = self.load_pretrained_backbones(self.model, self.resume_from_checkpoint, reload_modules=None)
+                if hasattr(self.model, "mark_reference_policy_restored"):
+                    self.model.mark_reference_policy_restored()
+                self.resume_trainer_state_path = self._trainer_state_path(resume_from_checkpoint)
                 logger.info(
                     f"Resuming training from checkpoint: {self.resume_from_checkpoint}, steps: {self.completed_steps}"
                 )
@@ -256,9 +273,40 @@ class VLATrainer(TrainerUtils):
             logger.info("No pretrained checkpoint provided. Starting training from scratch.")
             self.completed_steps = 0
 
+    @staticmethod
+    def _trainer_state_path(model_checkpoint_path: str) -> str:
+        """Return the optimizer/scheduler companion path for a model checkpoint."""
+        for suffix in ("_pytorch_model.pt", "_model.safetensors"):
+            if model_checkpoint_path.endswith(suffix):
+                return model_checkpoint_path[: -len(suffix)] + "_trainer_state.pt"
+        return model_checkpoint_path + "_trainer_state.pt"
+
+    def _restore_trainer_state(self) -> None:
+        """Restore AdamW moments and scheduler state after Accelerator setup."""
+        path = self.resume_trainer_state_path
+        if not path:
+            return
+        if not os.path.isfile(path):
+            logger.warning(
+                f"Trainer-state companion not found at {path}; resuming weights "
+                "with a fresh optimizer and step-adjusted scheduler."
+            )
+            return
+
+        state = torch.load(path, map_location="cpu")
+        self.optimizer.load_state_dict(state["optimizer"])
+        self.lr_scheduler.load_state_dict(state["lr_scheduler"])
+        saved_steps = int(state.get("completed_steps", self.completed_steps))
+        if saved_steps != self.completed_steps:
+            raise ValueError(
+                f"Trainer-state step mismatch: model={self.completed_steps}, trainer={saved_steps}"
+            )
+        self._restored_trainer_state = True
+        logger.info(f"Restored optimizer and scheduler state from {path}")
+
     def _adjust_lr_scheduler_for_resume(self):
         """Adjust LR scheduler state after resuming from non-zero steps."""
-        if self.completed_steps > 0:
+        if self.completed_steps > 0 and not self._restored_trainer_state:
             logger.info(f"Adjusting LR scheduler for resume from step {self.completed_steps}")
             for _ in range(self.completed_steps):
                 self.lr_scheduler.step()
@@ -287,6 +335,15 @@ class VLATrainer(TrainerUtils):
             else:
                 raise ValueError(f"Unsupported save_format `{save_format}`. Expected `pt` or `safetensors`.")
 
+            torch.save(
+                {
+                    "completed_steps": self.completed_steps,
+                    "optimizer": self.optimizer.state_dict(),
+                    "lr_scheduler": self.lr_scheduler.state_dict(),
+                },
+                checkpoint_path + "_trainer_state.pt",
+            )
+
             summary_data = {"steps": self.completed_steps}
             with open(os.path.join(self.config.output_dir, "summary.jsonl"), "a") as f:
                 f.write(json.dumps(summary_data) + "\n")
@@ -302,7 +359,8 @@ class VLATrainer(TrainerUtils):
 
     def _log_metrics(self, metrics):
         """Record training metrics."""
-        if self.completed_steps % self.config.trainer.logging_frequency == 0 and dist.get_rank() == 0:
+        rank = dist.get_rank() if dist.is_initialized() else 0
+        if self.completed_steps % self.config.trainer.logging_frequency == 0 and rank == 0:
             last_lrs = self.lr_scheduler.get_last_lr()
             for i, group in enumerate(self.optimizer.param_groups):
                 group_name = group.get("name", str(i))
@@ -400,7 +458,8 @@ class VLATrainer(TrainerUtils):
             step_metrics["mse_score"] = score / num_pots
 
         del examples
-        dist.barrier()
+        if dist.is_initialized():
+            dist.barrier()
         return step_metrics
 
     def _log_training_config(self):
@@ -452,6 +511,9 @@ class VLATrainer(TrainerUtils):
 
     def _finalize_training(self):
         """Training end processing."""
+        save_final_checkpoint = bool(
+            getattr(self.config.trainer, "save_final_checkpoint", True)
+        )
         if self.accelerator.is_main_process:
             train_seconds = time.perf_counter() - getattr(self, "training_started_at", time.perf_counter())
             with open(os.path.join(self.config.output_dir, "summary.jsonl"), "a") as f:
@@ -461,24 +523,28 @@ class VLATrainer(TrainerUtils):
                             "event": "training_complete",
                             "steps": self.completed_steps,
                             "train_seconds": train_seconds,
-                            "num_gpus": self.accelerator.num_processes,
+                            "num_gpus": torch.cuda.device_count() if torch.cuda.is_available() else 0,
+                            "num_processes": self.accelerator.num_processes,
                         }
                     )
                     + "\n"
                 )
-            save_format = getattr(self.config.trainer, "save_format", "pt")
-            final_checkpoint = os.path.join(self.config.output_dir, "final_model")
-            os.makedirs(final_checkpoint, exist_ok=True)
-            state_dict = self.accelerator.get_state_dict(self.model)
-            if save_format == "safetensors":
-                from safetensors.torch import save_file
+            if save_final_checkpoint:
+                save_format = getattr(self.config.trainer, "save_format", "pt")
+                final_checkpoint = os.path.join(self.config.output_dir, "final_model")
+                os.makedirs(final_checkpoint, exist_ok=True)
+                state_dict = self.accelerator.get_state_dict(self.model)
+                if save_format == "safetensors":
+                    from safetensors.torch import save_file
 
-                save_file(state_dict, os.path.join(final_checkpoint, "model.safetensors"))
-            elif save_format == "pt":
-                torch.save(state_dict, os.path.join(final_checkpoint, "pytorch_model.pt"))
+                    save_file(state_dict, os.path.join(final_checkpoint, "model.safetensors"))
+                elif save_format == "pt":
+                    torch.save(state_dict, os.path.join(final_checkpoint, "pytorch_model.pt"))
+                else:
+                    raise ValueError(f"Unsupported save_format `{save_format}`. Expected `pt` or `safetensors`.")
+                logger.info(f"Training complete. Final model saved at {final_checkpoint}")
             else:
-                raise ValueError(f"Unsupported save_format `{save_format}`. Expected `pt` or `safetensors`.")
-            logger.info(f"Training complete. Final model saved at {final_checkpoint}")
+                logger.info("Training complete. Final checkpoint saving disabled by configuration.")
 
         if self.accelerator.is_main_process and getattr(self, "_wandb_enabled", False):
             try:
@@ -490,6 +556,7 @@ class VLATrainer(TrainerUtils):
 
 
 def main(cfg) -> None:
+    accelerator = build_accelerator()
     logger.info("VLA Training :: Warming Up")
 
     cfg = wrap_config(cfg)
@@ -513,8 +580,9 @@ def main(cfg) -> None:
     trainer.train()
 
     logger.info("... and that's all, folks!")
-    dist.barrier()
-    dist.destroy_process_group()
+    if dist.is_initialized():
+        dist.barrier()
+        dist.destroy_process_group()
 
 
 if __name__ == "__main__":

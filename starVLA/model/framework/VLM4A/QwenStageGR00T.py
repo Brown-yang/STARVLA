@@ -150,6 +150,11 @@ class Qwen_Stage_GR00T(baseframework):
             param.requires_grad_(False)
         self._reference_initialized_from_pretrained = bool(from_pretrained)
 
+    def mark_reference_policy_restored(self) -> None:
+        """Record that a full checkpoint restored the frozen BC reference."""
+        if self.action_model_ref is not None:
+            self._reference_initialized_from_pretrained = True
+
     def set_training_step(self, step: int) -> None:
         self.training_step = int(step)
 
@@ -523,7 +528,11 @@ class Qwen_Stage_GR00T(baseframework):
         if "proximal_loss" in action_out:
             out["stage_proximal_loss"] = action_out["proximal_loss"].detach()
         if sample_weight is not None:
-            out["stage_flow_weight_mean"] = sample_weight.detach().float().mean()
+            detached_weight = sample_weight.detach().float()
+            out["stage_flow_weight_mean"] = detached_weight.mean()
+            out["stage_flow_weight_min"] = detached_weight.min()
+            out["stage_flow_weight_max"] = detached_weight.max()
+            out["stage_flow_weight_std"] = detached_weight.std(unbiased=False)
         if self.stage_flow_cfg.get("enabled", False):
             out["stage_flow_active"] = torch.tensor(float(sample_weight is not None), device=action_loss.device)
         if stage_loss is not None:
@@ -585,17 +594,19 @@ class Qwen_Stage_GR00T(baseframework):
         )
         conditioned_hidden = conditioned_hidden.to(dtype=next(self.action_model.parameters()).dtype)
         with torch.autocast("cuda", dtype=torch.float32):
+            requested_steps = kwargs.get("num_inference_timesteps", kwargs.get("num_ddim_steps"))
             pred_actions = self.action_model.predict_action(
                 conditioned_hidden,
                 state,
                 encoder_attention_mask=conditioned_mask,
+                num_inference_timesteps=requested_steps,
             )
 
         out = {
-            "normalized_actions": pred_actions.detach().cpu().numpy(),
-            "stage_goal_latent": stage_output.predicted_goal.detach().cpu().numpy(),
+            "normalized_actions": pred_actions.detach().float().cpu().numpy(),
+            "stage_goal_latent": stage_output.predicted_goal.detach().float().cpu().numpy(),
             "predicted_stage_id": stage_output.stage_ids.detach().cpu().numpy(),
         }
         if stage_output.stage_logits is not None:
-            out["predicted_stage_logits"] = stage_output.stage_logits.detach().cpu().numpy()
+            out["predicted_stage_logits"] = stage_output.stage_logits.detach().float().cpu().numpy()
         return out

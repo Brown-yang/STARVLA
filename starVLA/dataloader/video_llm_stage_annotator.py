@@ -70,6 +70,8 @@ def normalized_stages_to_annotations(
         payload = payload.get("stages", payload.get("segments", payload.get("annotations")))
     if not isinstance(payload, list):
         raise ValueError("Video/VLM JSON must be a list or contain a `stages` list.")
+    if not payload:
+        raise ValueError("Video/VLM JSON contains no stage segments.")
     if num_steps <= 0:
         raise ValueError("num_steps must be positive.")
 
@@ -397,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         prompt = build_prompt(str(record["instruction"]), stages)
         frames: list[Image.Image] = []
         payload = None
+        trajectory_annotations: list[StageAnnotation] = []
         last_error: Exception | None = None
         attempts = 0
         for attempt in range(max(0, int(args.max_retries)) + 1):
@@ -414,6 +417,16 @@ def main(argv: list[str] | None = None) -> int:
                     frames,
                     retry_prompt,
                     max_new_tokens=int(args.max_new_tokens) * (2**attempt),
+                )
+                # Validate and normalize inside the retry loop. Previously an
+                # empty `stages` list was recorded as a successful annotation
+                # with zero segments, leaving the trajectory permanently
+                # incomplete while bypassing retries.
+                trajectory_annotations = normalized_stages_to_annotations(
+                    payload,
+                    trajectory_id=record["trajectory_id"],
+                    num_steps=int(record["num_steps"]),
+                    stage_name_to_id=stage_name_to_id,
                 )
                 last_error = None
                 break
@@ -461,12 +474,6 @@ def main(argv: list[str] | None = None) -> int:
                     )
             continue
 
-        trajectory_annotations = normalized_stages_to_annotations(
-            payload,
-            trajectory_id=record["trajectory_id"],
-            num_steps=int(record["num_steps"]),
-            stage_name_to_id=stage_name_to_id,
-        )
         write_canonical_jsonl(
             trajectory_annotations,
             output_path,

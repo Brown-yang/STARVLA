@@ -71,9 +71,16 @@ def get_frames_by_indices(
     elif video_backend == "pyav":
         # Use PyAV directly without torchvision wrapper
         container = None
+        decoder = None
+        codec_context = None
         try:
             container = av.open(video_path)
             stream = container.streams.video[0]
+            codec_context = stream.codec_context
+            # libdav1d's automatic thread count allocates a large frame pool
+            # for every short-lived decoder. This loader opens several camera
+            # streams per sample, so use a bounded decoder by default.
+            codec_context.thread_count = int(video_backend_kwargs.get("thread_count", 1))
             time_base = float(stream.time_base)
             fps = float(stream.average_rate) if stream.average_rate else float(stream.guessed_rate)
             
@@ -90,22 +97,27 @@ def get_frames_by_indices(
                 closest_frame = None
                 closest_idx_diff = float('inf')
                 
-                for frame in container.decode(video=0):
-                    current_ts = float(frame.pts * time_base)
-                    current_idx = int(round(current_ts * fps))
-                    current_diff = abs(current_idx - target_idx)
-                    
-                    if current_diff < closest_idx_diff:
-                        closest_idx_diff = current_diff
-                        closest_frame = frame
-                    
-                    # If we've passed the target and diff is increasing, stop
-                    if current_idx > target_idx and current_diff > closest_idx_diff:
-                        break
-                    
-                    # Stop if we're significantly past the target
-                    if current_idx > target_idx + 5:
-                        break
+                decoder = container.decode(video=0)
+                try:
+                    for frame in decoder:
+                        current_ts = float(frame.pts * time_base)
+                        current_idx = int(round(current_ts * fps))
+                        current_diff = abs(current_idx - target_idx)
+
+                        if current_diff < closest_idx_diff:
+                            closest_idx_diff = current_diff
+                            closest_frame = frame
+
+                        # If we've passed the target and diff is increasing, stop
+                        if current_idx > target_idx and current_diff > closest_idx_diff:
+                            break
+
+                        # Stop if we're significantly past the target
+                        if current_idx > target_idx + 5:
+                            break
+                finally:
+                    decoder.close()
+                    decoder = None
                 
                 if closest_frame is not None:
                     frame_data = closest_frame.to_ndarray(format="rgb24")
@@ -117,6 +129,10 @@ def get_frames_by_indices(
             return frames
             
         finally:
+            if decoder is not None:
+                decoder.close()
+            if codec_context is not None:
+                codec_context.close()
             if container is not None:
                 container.close()
     else:
@@ -181,62 +197,74 @@ def get_frames_by_timestamps(
         frames = np.array(frames)
         return frames
     elif video_backend == "pyav":
-        # Use PyAV directly without torchvision wrapper
+        # Decode all requested timestamps in one forward pass. Repeatedly
+        # seeking and restarting ``container.decode`` for every timestamp
+        # retains FFmpeg codec buffers and eventually exhausts long-running
+        # DataLoader workers.
         container = None
+        decoder = None
+        codec_context = None
         try:
             container = av.open(video_path)
             stream = container.streams.video[0]
-            
-            # Get video properties
+            codec_context = stream.codec_context
+            codec_context.thread_count = int(video_backend_kwargs.get("thread_count", 1))
             time_base = float(stream.time_base)
-            fps = float(stream.average_rate) if stream.average_rate else float(stream.guessed_rate)
-            duration = float(stream.duration * time_base) if stream.duration else None
-            
-            loaded_frames = []
-            
-            for target_ts in timestamps:
-                # Convert timestamp to pts (presentation timestamp)
-                target_pts = int(target_ts / time_base)
-                
-                # Seek to the target timestamp (seek to keyframe before target)
-                container.seek(target_pts, stream=stream, backward=True, any_frame=False)
-                
-                closest_frame = None
-                closest_ts_diff = float('inf')
-                
-                for frame in container.decode(video=0):
-                    current_ts = float(frame.pts * time_base)
-                    current_diff = abs(current_ts - target_ts)
-                    
-                    if current_diff < closest_ts_diff:
-                        # Release the previous frame
-                        if closest_frame is not None:
-                            del closest_frame
-                        closest_ts_diff = current_diff
-                        closest_frame = frame
-                    
-                    # If we've passed the target and diff is increasing, stop
-                    if current_ts > target_ts and current_diff > closest_ts_diff:
-                        break
-                    
-                    # Also stop if we're significantly past the target (optimization)
-                    if current_ts > target_ts + 1.0:
-                        break
-                
-                if closest_frame is not None:
-                    frame_data = closest_frame.to_ndarray(format="rgb24")
-                    loaded_frames.append(frame_data)
-                    del closest_frame
-                else:
-                    raise ValueError(f"Unable to find frame at timestamp {target_ts}")
-            
-            frames = np.array(loaded_frames)
-            return frames
-            
+            ordered_targets = sorted(
+                (float(timestamp), index) for index, timestamp in enumerate(timestamps)
+            )
+            if not ordered_targets:
+                return np.empty((0,), dtype=np.uint8)
+
+            first_pts = max(0, int(ordered_targets[0][0] / time_base))
+            container.seek(first_pts, stream=stream, backward=True, any_frame=False)
+
+            loaded_frames: list[np.ndarray | None] = [None] * len(ordered_targets)
+            target_index = 0
+            previous_frame = None
+            previous_ts = None
+            decoder = container.decode(video=0)
+            for frame in decoder:
+                current_ts = float(frame.pts * time_base)
+                while (
+                    target_index < len(ordered_targets)
+                    and ordered_targets[target_index][0] <= current_ts
+                ):
+                    target_ts, original_index = ordered_targets[target_index]
+                    choose_previous = (
+                        previous_frame is not None
+                        and previous_ts is not None
+                        and abs(previous_ts - target_ts) <= abs(current_ts - target_ts)
+                    )
+                    chosen = previous_frame if choose_previous else frame
+                    loaded_frames[original_index] = chosen.to_ndarray(format="rgb24")
+                    target_index += 1
+                previous_frame = frame
+                previous_ts = current_ts
+                if target_index >= len(ordered_targets):
+                    break
+
+            if target_index < len(ordered_targets):
+                if previous_frame is None:
+                    raise ValueError(f"Unable to decode frames from {video_path}")
+                tail = previous_frame.to_ndarray(format="rgb24")
+                while target_index < len(ordered_targets):
+                    _, original_index = ordered_targets[target_index]
+                    loaded_frames[original_index] = tail.copy()
+                    target_index += 1
+
+            if any(frame is None for frame in loaded_frames):
+                raise ValueError(f"Unable to find all requested timestamps in {video_path}")
+            return np.stack(loaded_frames)
         finally:
+            # A Cython decode generator keeps the codec alive after an early
+            # loop break unless it is closed explicitly.
+            if decoder is not None:
+                decoder.close()
+            if codec_context is not None:
+                codec_context.close()
             if container is not None:
                 container.close()
-                container = None
     
     elif video_backend == "torchvision_av":
         torchvision.set_video_backend("pyav")

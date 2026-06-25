@@ -57,6 +57,60 @@ class Args:
     post_process_action: bool = True
 
     job_name: str = "test"
+    results_path: str = ""
+    episode_results_path: str = ""
+    stage_rollout_path: str = ""
+    save_videos: bool = True
+    use_ddim: bool = True
+    num_ddim_steps: int = 10
+    action_ensemble: bool = True
+    action_ensemble_horizon: int = 3
+    resume: bool = True
+
+
+def _append_jsonl(path: str, record: dict) -> None:
+    if not path:
+        return
+    output = pathlib.Path(path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with open(output, "a") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+def _load_task_init_states(task_suite, task_id: int):
+    """Load trusted bundled LIBERO init states under PyTorch >= 2.6."""
+    import torch
+
+    original_load = torch.load
+
+    def load_legacy(*args, **kwargs):
+        kwargs.setdefault("weights_only", False)
+        return original_load(*args, **kwargs)
+
+    torch.load = load_legacy
+    try:
+        return task_suite.get_task_init_states(task_id)
+    finally:
+        torch.load = original_load
+
+
+def _load_completed_episodes(path: str, args: Args) -> dict[tuple[int, int], dict]:
+    if not args.resume or not path or not pathlib.Path(path).exists():
+        return {}
+    completed = {}
+    with open(path, "r") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if (
+                row.get("event") == "episode_result"
+                and row.get("task_suite") == args.task_suite_name
+                and int(row.get("seed", args.seed)) == args.seed
+                and row.get("checkpoint", args.pretrained_path) == args.pretrained_path
+            ):
+                completed[(int(row["task_id"]), int(row["episode_index"]))] = row
+    return completed
 
 
 def eval_libero(args: Args) -> None:
@@ -64,6 +118,11 @@ def eval_libero(args: Args) -> None:
 
     # Set random seed
     np.random.seed(args.seed)
+    completed_episodes = _load_completed_episodes(args.episode_results_path, args)
+    if args.resume and args.results_path:
+        # Summaries are deterministically rebuilt below from completed and new
+        # episode records, so stale/duplicate summary rows are discarded.
+        pathlib.Path(args.results_path).unlink(missing_ok=True)
 
     # Initialize LIBERO task suite
     benchmark_dict = benchmark.get_benchmark_dict()
@@ -92,6 +151,10 @@ def eval_libero(args: Args) -> None:
         host=args.host,
         port=args.port,
         unnorm_key=args.unnorm_key,
+        use_ddim=args.use_ddim,
+        num_ddim_steps=args.num_ddim_steps,
+        action_ensemble=args.action_ensemble,
+        action_ensemble_horizon=args.action_ensemble_horizon,
     )
 
     # Optional smoke-test cap (still useful for quick verification with -1 = full run).
@@ -105,7 +168,7 @@ def eval_libero(args: Args) -> None:
         task = task_suite.get_task(task_id)
 
         # Get default LIBERO initial states
-        initial_states = task_suite.get_task_init_states(task_id)
+        initial_states = _load_task_init_states(task_suite, task_id)
 
         # Initialize LIBERO environment and task description
         env, task_description = _get_libero_env(task, LIBERO_ENV_RESOLUTION, args.seed)
@@ -113,6 +176,20 @@ def eval_libero(args: Args) -> None:
         # Start episodes
         task_episodes, task_successes = 0, 0
         for episode_idx in tqdm.tqdm(range(args.num_trials_per_task)):
+            completed = completed_episodes.get((task_id, episode_idx))
+            if completed is not None:
+                task_episodes += 1
+                total_episodes += 1
+                if bool(completed.get("success")):
+                    task_successes += 1
+                    total_successes += 1
+                logging.info(
+                    "Skipping completed task %d episode %d (success=%s)",
+                    task_id,
+                    episode_idx,
+                    completed.get("success"),
+                )
+                continue
             logging.info(f"\nTask: {task_description}")
 
             # Reset environment
@@ -126,6 +203,8 @@ def eval_libero(args: Args) -> None:
             t = 0
             replay_images = []
             full_actions = []
+            inference_latencies_ms = []
+            inference_calls = 0
 
             logging.info(f"Starting episode {task_episodes + 1}...")
             step = 0
@@ -178,6 +257,33 @@ def eval_libero(args: Args) -> None:
 
                 # #
                 raw_action = response["raw_action"]
+                if response.get("inference_refreshed"):
+                    inference_calls += 1
+                    latency_ms = response.get("inference_latency_ms")
+                    if latency_ms is not None:
+                        inference_latencies_ms.append(float(latency_ms))
+                    diagnostics = response.get("policy_diagnostics", {})
+                    if "predicted_stage_id" in diagnostics:
+                        predicted_stage = int(
+                            np.asarray(diagnostics["predicted_stage_id"]).reshape(-1)[0]
+                        )
+                        _append_jsonl(
+                            args.stage_rollout_path,
+                            {
+                                "event": "stage_prediction",
+                                "benchmark": "libero",
+                                "task_suite": args.task_suite_name,
+                                "task_id": task_id,
+                                "task": task_description,
+                                "trajectory_id": f"task_{task_id}_episode_{episode_idx}",
+                                "episode_index": episode_idx,
+                                "step_index": step,
+                                "predicted_stage_id": predicted_stage,
+                                "inference_latency_ms": latency_ms,
+                                "checkpoint": args.pretrained_path,
+                                "seed": args.seed,
+                            },
+                        )
 
                 world_vector_delta = np.asarray(raw_action.get("world_vector"), dtype=np.float32).reshape(-1)
                 rotation_delta = np.asarray(raw_action.get("rotation_delta"), dtype=np.float32).reshape(-1)
@@ -215,11 +321,12 @@ def eval_libero(args: Args) -> None:
             # Save a replay video of the episode
             suffix = "success" if done else "failure"
             task_segment = task_description.replace(" ", "_")
-            imageio.mimwrite(
-                pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.mp4",
-                [np.asarray(x) for x in replay_images],
-                fps=10,
-            )
+            if args.save_videos:
+                imageio.mimwrite(
+                    pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.mp4",
+                    [np.asarray(x) for x in replay_images],
+                    fps=10,
+                )
 
             full_actions = np.stack(full_actions)
             # np.save(pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.npy", full_actions)
@@ -229,13 +336,63 @@ def eval_libero(args: Args) -> None:
             logging.info(f"Success: {done}")
             logging.info(f"# episodes completed so far: {total_episodes}")
             logging.info(f"# successes: {total_successes} ({total_successes / total_episodes * 100:.1f}%)")
+            _append_jsonl(
+                args.episode_results_path,
+                {
+                    "event": "episode_result",
+                    "benchmark": "libero",
+                    "task_suite": args.task_suite_name,
+                    "task_id": task_id,
+                    "task": task_description,
+                    "episode_index": episode_idx,
+                    "success": bool(done),
+                    "steps": step,
+                    "inference_calls": inference_calls,
+                    "inference_latency_ms_mean": (
+                        float(np.mean(inference_latencies_ms)) if inference_latencies_ms else None
+                    ),
+                    "checkpoint": args.pretrained_path,
+                    "seed": args.seed,
+                    "job_name": args.job_name,
+                },
+            )
 
         # Log final results
         logging.info(f"Current task success rate: {float(task_successes) / float(task_episodes)}")
         logging.info(f"Current total success rate: {float(total_successes) / float(total_episodes)}")
+        _append_jsonl(
+            args.results_path,
+            {
+                "event": "task_summary",
+                "benchmark": "libero",
+                "task_suite": args.task_suite_name,
+                "task_id": task_id,
+                "task": task_description,
+                "eval_episodes": task_episodes,
+                "successes": task_successes,
+                "success_rate": float(task_successes) / float(task_episodes),
+                "checkpoint": args.pretrained_path,
+                "seed": args.seed,
+                "job_name": args.job_name,
+            },
+        )
 
     logging.info(f"Total success rate: {float(total_successes) / float(total_episodes)}")
     logging.info(f"Total episodes: {total_episodes}")
+    _append_jsonl(
+        args.results_path,
+        {
+            "event": "suite_summary",
+            "benchmark": "libero",
+            "task_suite": args.task_suite_name,
+            "eval_episodes": total_episodes,
+            "successes": total_successes,
+            "success_rate": float(total_successes) / float(total_episodes),
+            "checkpoint": args.pretrained_path,
+            "seed": args.seed,
+            "job_name": args.job_name,
+        },
+    )
 
 
 def _get_libero_env(task, resolution, seed):

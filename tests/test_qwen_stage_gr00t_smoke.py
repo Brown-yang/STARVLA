@@ -69,7 +69,14 @@ class _FakeActionHead(torch.nn.Module):
         return loss
 
     @torch.no_grad()
-    def predict_action(self, vl_embs, state=None, encoder_attention_mask=None):
+    def predict_action(
+        self,
+        vl_embs,
+        state=None,
+        encoder_attention_mask=None,
+        num_inference_timesteps=None,
+    ):
+        self.last_num_inference_timesteps = num_inference_timesteps
         return torch.zeros(vl_embs.shape[0], 4, 3, dtype=vl_embs.dtype, device=vl_embs.device)
 
 
@@ -203,6 +210,9 @@ class QwenStageGR00TSmokeTest(unittest.TestCase):
             "stage_dynamics_loss",
             "stage_progress_reward",
             "stage_flow_weight_mean",
+            "stage_flow_weight_min",
+            "stage_flow_weight_max",
+            "stage_flow_weight_std",
             "stage_proximal_loss",
             "stage_id_mean",
         ):
@@ -317,12 +327,13 @@ class QwenStageGR00TSmokeTest(unittest.TestCase):
             mock.patch.object(qsg.torch, "autocast", lambda *args, **kwargs: contextlib.nullcontext()),
         ):
             model = qsg.Qwen_Stage_GR00T(config=cfg)
-            out = model.predict_action(examples)
+            out = model.predict_action(examples, num_ddim_steps=7)
 
         self.assertEqual(out["normalized_actions"].shape, (2, 4, 3))
         self.assertEqual(out["stage_goal_latent"].shape, (2, 8))
         self.assertEqual(out["predicted_stage_id"].shape, (2,))
         self.assertEqual(out["predicted_stage_logits"].shape, (2, 4))
+        self.assertEqual(model.action_model.last_num_inference_timesteps, 7)
 
 
 if __name__ == "__main__":

@@ -423,6 +423,7 @@ class FlowmatchingActionHead(nn.Module):
         vl_embs: torch.Tensor,
         state: torch.Tensor = None,
         encoder_attention_mask=None,
+        num_inference_timesteps: int | None = None,
     ) -> torch.Tensor:
         # Set initial actions as the sampled noise.
         batch_size = vl_embs.shape[0]
@@ -433,7 +434,13 @@ class FlowmatchingActionHead(nn.Module):
             device=device,
         )
 
-        num_steps = self.num_inference_timesteps
+        num_steps = (
+            self.num_inference_timesteps
+            if num_inference_timesteps is None
+            else int(num_inference_timesteps)
+        )
+        if num_steps <= 0:
+            raise ValueError(f"num_inference_timesteps must be positive, got {num_steps}")
         dt = 1.0 / num_steps
 
         state_features = self.state_encoder(state) if state is not None else None

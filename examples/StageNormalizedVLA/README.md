@@ -23,7 +23,8 @@ the Qwen/VLM token stream.
 ## Training
 
 ```bash
-accelerate launch starVLA/training/train_starvla.py \
+PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH} \
+accelerate launch -m starVLA.training.train_starvla \
   --config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml
 ```
 
@@ -165,6 +166,71 @@ It uses `StarVLA/Qwen2.5-VL-GR00T-LIBERO-4in1` step 30k as the frozen reference
 and reloads only `action_model`. This is a compatibility/initialization track;
 Qwen3 and Qwen2.5 results must be reported as separate backbone settings.
 
+After generating the complete canonical annotation artifact, run a CPU-only
+trainer pilot (no final checkpoint is saved) with:
+
+```bash
+bash examples/StageNormalizedVLA/run_qwen25_cpu_pilot.sh
+```
+
+The script prepends this checkout to `PYTHONPATH`, avoiding accidental imports
+from another StarVLA checkout, disables W&B and GPU-only attention, and writes
+pilot logs under `playground/Pilots/`. Override `PILOT_STEPS`,
+`PILOT_BATCH_SIZE`, or `PILOT_RUN_ID` as needed.
+
+Before a long GPU run, stress the real AV1/PyAV path with the production batch
+and worker settings:
+
+```bash
+python examples/StageNormalizedVLA/experiments/smoke_stage_dataloader.py \
+  --config examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero_qwen25_published_bc.yaml \
+  --data-root playground/Datasets/LEROBOT_LIBERO_DATA \
+  --annotations playground/StageAnnotations/libero_goal_videollm_canonical.jsonl \
+  --num-batches 100 --batch-size 16 --num-workers 2 \
+  --prefetch-factor 1 --multiprocessing-context spawn
+```
+
+The validated local run read 1,600 samples in 52.84 seconds. PyAV decoding
+uses one libdav1d thread per short-lived decoder and explicitly closes decode
+generators and codec contexts after early termination.
+
+After the stability gate, start or resume the full 100k-step Qwen2.5 full-SPF
+run with:
+
+```bash
+bash examples/StageNormalizedVLA/run_qwen25_full_spf_train.sh
+```
+
+The fixed default run ID is `stage_qwen25_full_spf_seed42`, checkpoints are
+written every 5,000 steps under `playground/Checkpoints/`, and
+`trainer.is_resume=true` reloads the latest checkpoint on restart. Environment
+variables such as `MAX_TRAIN_STEPS`, `SAVE_INTERVAL`, and `RUN_ID` can override
+these defaults without editing the script.
+
+For LIBERO evaluation, install the official repository in an isolated Python
+3.10 environment with
+`examples/StageNormalizedVLA/libero_eval_requirements.txt`. In particular,
+keep `mujoco==2.3.7`: MuJoCo 3.x changes `mj_fullM` incompatibly with
+robosuite 1.4. Verify the simulator before launching a policy server:
+
+```bash
+LIBERO_PYTHON=/path/to/libero/bin/python
+$LIBERO_PYTHON examples/StageNormalizedVLA/experiments/smoke_libero_env.py \
+  --libero-home playground/ThirdParty/LIBERO \
+  --config-dir playground/LIBERO_CONFIG
+```
+
+`examples/LIBERO/eval_files/eval_libero.sh` writes task/suite summaries,
+episode records, predicted-stage diagnostics, and inference latency as JSONL.
+It disables video saving by default; set `SAVE_VIDEOS=1` when qualitative
+rollout videos are required. Normalize the result log with:
+
+```bash
+python examples/StageNormalizedVLA/experiments/analyze_eval_results.py \
+  --kind libero --input /path/to/task_results.jsonl \
+  --output /path/to/libero_task_results.csv
+```
+
 Run `stage_annotations.py` afterward for confidence filtering, short-stage
 merging, isolated-flip smoothing, and validation. Retained annotation
 confidence also weights the stage-tracker and transition-prediction losses, so
@@ -296,7 +362,8 @@ regularizing against a random reference policy is not meaningful.
 For a first full-path run, enable both stage annotations and SPF from the CLI:
 
 ```bash
-accelerate launch starVLA/training/train_starvla.py \
+PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH} \
+accelerate launch -m starVLA.training.train_starvla \
   --config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml \
   --datasets.vla_data.stage_annotations.path meta/stage_annotations.jsonl \
   --framework.stage_flow_optimization.enabled true \
@@ -341,6 +408,20 @@ ablations with the CALVIN config:
 python examples/StageNormalizedVLA/experiments/render_ablation_commands.py \
   --base-config examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_calvin.yaml
 ```
+
+When annotations live outside the dataset's `meta/` directory, substitute
+their concrete paths while rendering rather than editing every command:
+
+```bash
+python examples/StageNormalizedVLA/experiments/render_ablation_commands.py \
+  --base-config examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero_qwen25_published_bc.yaml \
+  --semantic-annotations /data/starVLA/playground/StageAnnotations/libero_goal_videollm_canonical.jsonl \
+  --uniform-annotations /data/starVLA/playground/StageAnnotations/libero_goal_uniform.jsonl \
+  --coarse-annotations /data/starVLA/playground/StageAnnotations/libero_goal_coarse.jsonl
+```
+
+The oracle experiment intentionally remains unresolved until a human-audited
+or simulator-derived annotation file is available.
 
 The config uses the repository's registered mixture key
 `calvin_task_D_D_v3.0` (dataset directory `calvin_task_D_D_v3.0`).
@@ -415,7 +496,8 @@ python examples/StageNormalizedVLA/experiments/analyze_eval_results.py \
 For latent-clustering evidence, export a CSV/NPZ of transition vectors and run:
 
 ```bash
-accelerate launch starVLA/training/train_starvla.py \
+PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH} \
+accelerate launch -m starVLA.training.train_starvla \
   --config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml \
   --datasets.vla_data.stage_annotations.path meta/stage_annotations.jsonl \
   --framework.stage_world_model.latent_artifact_path paper/results/stage_transition_latents.csv \
@@ -493,6 +575,9 @@ The training scripts now record extra scalar tensors returned by the framework:
 - `stage_tracker_loss`
 - `stage_progress_reward`
 - `stage_flow_weight_mean`
+- `stage_flow_weight_min`
+- `stage_flow_weight_max`
+- `stage_flow_weight_std`
 - `stage_proximal_loss`
 - `stage_id_mean`
 

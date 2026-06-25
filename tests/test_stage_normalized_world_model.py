@@ -320,6 +320,15 @@ class StageAnnotationIndexTest(unittest.TestCase):
         self.assertEqual([(ann.start, ann.end) for ann in annotations], [(0, 25), (26, 100)])
         self.assertAlmostEqual(annotations[0].confidence, 0.8)
 
+    def test_video_llm_rejects_empty_stage_list(self):
+        with self.assertRaisesRegex(ValueError, "no stage segments"):
+            video_llm_annotator.normalized_stages_to_annotations(
+                {"stages": []},
+                trajectory_id=125,
+                num_steps=75,
+                stage_name_to_id={"approach": 0},
+            )
+
     def test_video_llm_samples_embedded_parquet_images(self):
         try:
             import pandas as pd
@@ -868,6 +877,7 @@ datasets:
         rendered = "\n".join(commands)
         self.assertIn("stage_normalized_wm_full_spf", rendered)
         self.assertIn("--framework.stage_flow_optimization.enabled true", rendered)
+        self.assertIn("PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH}", rendered)
         self.assertIn("--config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml", rendered)
 
         calvin_commands = module.render_commands(
@@ -878,11 +888,30 @@ datasets:
         self.assertEqual(len(calvin_commands), 1)
         self.assertIn("starvla_stage_gr00t_calvin.yaml", calvin_commands[0])
 
+        concrete_spf = module.render_commands(
+            manifest_path,
+            experiment_names={"stage_normalized_wm_full_spf"},
+            bc_checkpoint="/models/bc.pt",
+        )[0]
+        self.assertIn("--trainer.pretrained_checkpoint /models/bc.pt", concrete_spf)
+        self.assertNotIn("${BC_CHECKPOINT}", concrete_spf)
+
         sweep = module.render_commands(manifest_path, experiment_names={"spf_beta_05"})
         self.assertEqual(len(sweep), 1)
         self.assertIn("--framework.stage_flow_optimization.enabled true", sweep[0])
         self.assertIn("--framework.stage_flow_optimization.beta 0.5", sweep[0])
         self.assertIn("--trainer.pretrained_checkpoint ${BC_CHECKPOINT}", sweep[0])
+
+        local_annotations = module.render_commands(
+            manifest_path,
+            experiment_names={"stage_normalized_wm", "uniform_stage_source"},
+            annotation_paths={
+                "meta/stage_annotations.jsonl": "/tmp/semantic.jsonl",
+                "meta/stage_annotations_uniform.jsonl": "/tmp/uniform.jsonl",
+            },
+        )
+        self.assertIn("/tmp/semantic.jsonl", local_annotations[0])
+        self.assertIn("/tmp/uniform.jsonl", local_annotations[1])
 
     def test_latent_quality_analysis_writes_schema(self):
         script_path = (
@@ -1010,7 +1039,7 @@ datasets:
                 "\n".join(
                     [
                         '{"stage_loss": 1.0, "grad_norm": 2.5}',
-                        '{"stage_loss": NaN, "grad_norm": 3.5, "success_rate": 0.75}',
+                        '{"stage_loss": NaN, "gradient_norm": 3.5, "success_rate": 0.75}',
                     ]
                 )
             )
@@ -1099,6 +1128,7 @@ datasets:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmpdir = Path(tmpdir)
             calvin = tmpdir / "calvin.json"
+            libero = tmpdir / "libero.jsonl"
             rlbench = tmpdir / "rlbench.jsonl"
             ablation = tmpdir / "ablation.csv"
             stagewise = tmpdir / "stagewise.json"
@@ -1115,6 +1145,10 @@ datasets:
                         ]
                     }
                 )
+            )
+            libero.write_text(
+                '{"event":"task_summary","task_suite":"libero_goal",'
+                '"task":"open drawer","eval_episodes":50,"successes":30}\n'
             )
             rlbench.write_text('{"task": "PlugCharger", "episodes": 50, "success_rate": 0.6}\n')
             ablation.write_text("experiment,benchmark,metric,value\nfixed_horizon_wm,calvin,SR-5,0.3\n")
@@ -1140,6 +1174,7 @@ datasets:
                 input_path=calvin,
                 defaults={"experiment": "full", "split": "abc"},
             )
+            libero_rows = module.summarize_eval_results(kind="libero", input_path=libero)
             rlbench_rows = module.summarize_eval_results(kind="rlbench", input_path=rlbench)
             ablation_rows = module.summarize_eval_results(kind="ablation", input_path=ablation)
             stagewise_rows = module.summarize_eval_results(
@@ -1149,6 +1184,8 @@ datasets:
             )
 
             self.assertEqual(calvin_rows[0]["success_rate"], "0.400000")
+            self.assertEqual(libero_rows[0]["success_rate"], "0.600000")
+            self.assertEqual(libero_rows[0]["scope"], "task_summary")
             self.assertEqual(calvin_rows[0]["split"], "abc")
             self.assertLess(float(calvin_rows[0]["ci_low"]), 0.4)
             self.assertGreater(float(calvin_rows[0]["ci_high"]), 0.4)
@@ -1161,6 +1198,7 @@ datasets:
             self.assertNotEqual(stagewise_rows[0]["ci_low"], "")
 
             for kind, rows in (
+                ("libero", libero_rows),
                 ("calvin", calvin_rows),
                 ("rlbench", rlbench_rows),
                 ("ablation", ablation_rows),

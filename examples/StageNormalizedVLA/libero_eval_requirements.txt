@@ -1,0 +1,12 @@
+# Compatible with LIBERO 0.1 / robosuite 1.4 on Python 3.10.
+numpy==1.26.4
+opencv-python==4.6.0.66
+robosuite==1.4.0
+mujoco==2.3.7
+bddl==1.0.1
+gym==0.25.2
+easydict==1.9
+future==0.18.2
+imageio
+imageio-ffmpeg
+tyro

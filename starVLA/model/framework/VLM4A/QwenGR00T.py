@@ -269,12 +269,16 @@ class Qwen_GR00T(baseframework):
         )
 
         # Step 4: Action Expert Forward
+        requested_steps = kwargs.get("num_inference_timesteps", kwargs.get("num_ddim_steps"))
         with torch.autocast("cuda", dtype=torch.float32):
             pred_actions = self.action_model.predict_action(
-                last_hidden, state, encoder_attention_mask=backbone_attention_mask
+                last_hidden,
+                state,
+                encoder_attention_mask=backbone_attention_mask,
+                num_inference_timesteps=requested_steps,
             )  # (B, chunk_len, action_dim)
 
-        normalized_actions = pred_actions.detach().cpu().numpy()
+        normalized_actions = pred_actions.detach().float().cpu().numpy()
         return {"normalized_actions": normalized_actions}
 
 
