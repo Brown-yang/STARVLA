@@ -1,0 +1,2 @@
+annotation_source,dataset,trajectories,segments,covered_steps,filtered_segments,confidence_threshold,agreement_with_oracle,artifact_path
+predicted_stage_tracker,libero_goal_sim_eval,91,897,2964,0,0.0,,playground/Checkpoints/stage_qwen25_full_spf_seed42/results/libero_goal/steps_5000_pytorch_model/predicted_stage_rollout.jsonl
