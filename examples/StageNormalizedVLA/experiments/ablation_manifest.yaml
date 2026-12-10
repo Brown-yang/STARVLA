@@ -32,7 +32,7 @@ experiments:
       - stage_id_mean
 
   - name: fixed_horizon_wm
-    purpose: Fixed-H latent world-model target baseline, matching VLA-JEPA-style forecasting.
+    purpose: Legacy fixed-H without stage cues. Use train_paper.py fixed for the matched target-only comparison.
     overrides:
       framework.stage_world_model.target_mode: fixed_horizon
       framework.stage_world_model.use_stage_condition: false

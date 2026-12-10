@@ -663,6 +663,19 @@ class LeRobotSingleDataset(Dataset):
         self._modality_keys = self._get_modality_keys()
         self._delta_indices = self._get_delta_indices()
         self._all_steps = self._get_all_steps()
+        self._init_stage_annotations()
+        self.matched_target_sampling = bool(self.data_cfg and self.data_cfg.get("matched_target_max_horizon"))
+        if self.matched_target_sampling:
+            horizon = int(self.data_cfg["matched_target_max_horizon"])
+            fixed_h = int(self.data_cfg.get("fixed_horizon_target", {}).get("horizon", 8))
+            if self._stage_annotation_index is None or not 0 < fixed_h <= horizon:
+                raise ValueError("Matched targets require stage annotations and 0 < fixed H <= common horizon")
+            lengths = dict(zip(self.trajectory_ids, self.trajectory_lengths))
+            eligible = self._stage_annotation_index.matched_steps(self._all_steps, lengths, horizon)
+            if not eligible:
+                raise ValueError(f"No matched targets for {self.dataset_name}; check annotation IDs and horizon")
+            print(f"Matched targets for {self.dataset_name}: {len(eligible)}/{len(self._all_steps)} frames")
+            self._all_steps = eligible
         valid_trajectory_ids = {trajectory_id for trajectory_id, _ in self._all_steps}
         if len(valid_trajectory_ids) != len(self._trajectory_ids):
             valid_mask = np.array(
@@ -671,7 +684,6 @@ class LeRobotSingleDataset(Dataset):
             )
             self._trajectory_ids = self._trajectory_ids[valid_mask]
             self._trajectory_lengths = self._trajectory_lengths[valid_mask]
-        self._init_stage_annotations()
         self.set_transforms_metadata(self.metadata)
         self.set_epoch(0)
 
@@ -2471,6 +2483,11 @@ class LeRobotMixtureDataset(Dataset):
         # Sample dataset
         dataset_index = rng.choice(len(self.datasets), p=self.dataset_sampling_weights)
         dataset = self.datasets[dataset_index]
+
+        # The paired paper protocol samples uniformly from its shared annotated frame set.
+        if getattr(dataset, "matched_target_sampling", False):
+            trajectory_id, step = dataset.all_steps[rng.integers(len(dataset.all_steps))]
+            return dataset, trajectory_id, step
 
         # Sample trajectory
         trajectory_index = rng.choice(

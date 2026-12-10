@@ -1,5 +1,7 @@
 # Stage-Normalized VLA — Reproduction Scripts & Progress
 
+[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](../PAPER_REPRODUCTION.md)
+
 Materialized, runnable bash pipeline for reproducing
 `current_idea_stage_normalized_vla.md`. Every training/eval/analysis command
 lives in a documented script here so you can read it, modify it, and re-run it.

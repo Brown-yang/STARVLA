@@ -300,6 +300,17 @@ class StageAnnotationIndex:
                 return ann
         return None
 
+    def matched_steps(self, steps, lengths, max_horizon):
+        """Select frames with both a real t+H and an annotated, in-episode endpoint."""
+        eligible = []
+        for trajectory_id, step in steps:
+            length = lengths[trajectory_id]
+            if step + max_horizon < length:
+                segment = self.lookup(trajectory_id, step)
+                if segment is not None and segment.end < length:
+                    eligible.append((trajectory_id, step))
+        return eligible
+
     def to_sample_fields(self, trajectory_id: int | str, step: int) -> dict[str, Any]:
         ann = self.lookup(trajectory_id, step)
         if ann is None:

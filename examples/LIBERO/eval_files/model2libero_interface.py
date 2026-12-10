@@ -48,6 +48,8 @@ class ModelClient:
         self._server_metadata = meta
         self.stage_history_length = int(meta.get("stage_history_length", 0))
 
+        offsets = sorted(set(int(x) for x in (meta.get("stage_history_offsets") or []) if int(x) < 0))
+        self.stage_history_offsets = offsets[-self.stage_history_length:] if self.stage_history_length else []
         self.image_size: tuple = tuple(image_size)
         self.policy_setup = policy_setup
         self.unnorm_key = unnorm_key
@@ -73,7 +75,7 @@ class ModelClient:
 
         self.task_description = None
         self.image_history = deque(maxlen=self.horizon)
-        self.stage_image_history = deque(maxlen=self.stage_history_length)
+        self.stage_image_history = deque(maxlen=-self.stage_history_offsets[0] if self.stage_history_offsets else self.stage_history_length)
         if self.action_ensemble:
             self.action_ensembler = AdaptiveEnsembler(
                 self.action_ensemble_horizon, self.adaptive_ensemble_alpha
@@ -138,7 +140,12 @@ class ModelClient:
             example = {**example, "image": resized}
 
         if self.stage_history_length > 0:
-            if self.stage_image_history:
+            if self.stage_history_offsets:
+                frames = list(self.stage_image_history)
+                history = [frames[max(0, len(frames) + offset)] if frames else example["image"]
+                           for offset in self.stage_history_offsets]
+                example = {**example, "stage_history_image": history}
+            elif self.stage_image_history:  # Legacy checkpoints without training offsets.
                 example = {**example, "stage_history_image": list(self.stage_image_history)}
             self.stage_image_history.append([np.asarray(image).copy() for image in example.get("image", [])])
 
@@ -179,6 +186,7 @@ class ModelClient:
         }
         return {
             "raw_action": raw_action,
+            "action_vector": raw_actions[0].copy(),
             "policy_diagnostics": self.last_policy_diagnostics,
             "inference_latency_ms": self.last_inference_latency_ms,
             "inference_refreshed": self.inference_refreshed,

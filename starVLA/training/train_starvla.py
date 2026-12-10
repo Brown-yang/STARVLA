@@ -254,7 +254,10 @@ class VLATrainer(TrainerUtils):
 
         if pretrained_checkpoint:
             reload_modules = getattr(self.config.trainer, "reload_modules", None)
-            self.model = self.load_pretrained_backbones(self.model, pretrained_checkpoint, reload_modules=reload_modules)
+            self.model = self.load_pretrained_backbones(
+                self.model, pretrained_checkpoint, reload_modules=reload_modules,
+                require_all_modules=getattr(self.config.trainer, "require_all_modules", False),
+            )
             self.completed_steps = 0
             self.resume_from_checkpoint = pretrained_checkpoint
             if hasattr(self.model, "initialize_reference_policy"):
@@ -563,6 +566,8 @@ def main(cfg) -> None:
     logger.info("✅ Configuration wrapped for access tracking")
 
     output_dir = setup_directories(cfg=cfg)
+    # Initialize new tracker and action parameters identically across paired runs.
+    set_seed(int(cfg.get("seed", 3047)))
     vla = build_framework(cfg)
     vla_train_dataloader = prepare_data(cfg=cfg, accelerator=accelerator, output_dir=output_dir)
     optimizer, lr_scheduler = setup_optimizer_and_scheduler(model=vla, cfg=cfg)

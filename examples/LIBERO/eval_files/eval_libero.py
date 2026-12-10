@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 import json
 import logging
 import math
@@ -40,6 +41,7 @@ class Args:
     )
     num_steps_wait: int = 10  # Number of steps to wait for objects to stabilize i n sim
     num_trials_per_task: int = 50  # Number of rollouts per task
+    start_episode: int = 0  # First official reset index (for disjoint validation/test cohorts).
     max_tasks: int = -1  # If > 0, limit the number of tasks evaluated (smoke / quick check). -1 = run all.
 
     #################################################################################################################
@@ -117,6 +119,8 @@ def eval_libero(args: Args) -> None:
     logging.info(f"Arguments: {json.dumps(dataclasses.asdict(args), indent=4)}")
 
     # Set random seed
+    if args.start_episode < 0 or args.num_trials_per_task < 1:
+        raise ValueError("Invalid reset interval")
     np.random.seed(args.seed)
     completed_episodes = _load_completed_episodes(args.episode_results_path, args)
     if args.resume and args.results_path:
@@ -157,6 +161,10 @@ def eval_libero(args: Args) -> None:
         action_ensemble_horizon=args.action_ensemble_horizon,
     )
 
+    served = client_model.client.get_server_metadata().get("ckpt_path")
+    if served and args.pretrained_path and pathlib.Path(served).resolve() != pathlib.Path(args.pretrained_path).resolve():
+        raise ValueError(f"Policy server loaded {served}, expected {args.pretrained_path}")
+
     # Optional smoke-test cap (still useful for quick verification with -1 = full run).
     n_eval_tasks = num_tasks_in_suite if args.max_tasks <= 0 else min(args.max_tasks, num_tasks_in_suite)
     logging.info(f"Evaluating {n_eval_tasks} of {num_tasks_in_suite} tasks (max_tasks={args.max_tasks})")
@@ -175,7 +183,10 @@ def eval_libero(args: Args) -> None:
 
         # Start episodes
         task_episodes, task_successes = 0, 0
-        for episode_idx in tqdm.tqdm(range(args.num_trials_per_task)):
+        stop_episode = args.start_episode + args.num_trials_per_task
+        if stop_episode > len(initial_states):
+            raise ValueError(f"Requested reset index {stop_episode - 1}, but only {len(initial_states)} states exist")
+        for episode_idx in tqdm.tqdm(range(args.start_episode, stop_episode)):
             completed = completed_episodes.get((task_id, episode_idx))
             if completed is not None:
                 task_episodes += 1
@@ -202,6 +213,7 @@ def eval_libero(args: Args) -> None:
             # Setup
             t = 0
             replay_images = []
+            stage_records = []
             full_actions = []
             inference_latencies_ms = []
             inference_calls = 0
@@ -225,7 +237,8 @@ def eval_libero(args: Args) -> None:
                 wrist_img = np.ascontiguousarray(obs["robot0_eye_in_hand_image"][::-1, ::-1])
 
                 # Save preprocessed image for replay video
-                replay_images.append(img)
+                if args.save_videos:
+                    replay_images.append(img)
 
                 state = np.concatenate(
                     (
@@ -267,8 +280,7 @@ def eval_libero(args: Args) -> None:
                         predicted_stage = int(
                             np.asarray(diagnostics["predicted_stage_id"]).reshape(-1)[0]
                         )
-                        _append_jsonl(
-                            args.stage_rollout_path,
+                        stage_records.append(
                             {
                                 "event": "stage_prediction",
                                 "benchmark": "libero",
@@ -321,13 +333,18 @@ def eval_libero(args: Args) -> None:
             # Save a replay video of the episode
             suffix = "success" if done else "failure"
             task_segment = task_description.replace(" ", "_")
+            video_path = None
             if args.save_videos:
+                video_path = pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.mp4"
+                replay_images.append(np.ascontiguousarray(obs["agentview_image"][::-1, ::-1]))
                 imageio.mimwrite(
-                    pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.mp4",
+                    video_path,
                     [np.asarray(x) for x in replay_images],
                     fps=10,
                 )
 
+            for record in stage_records:
+                _append_jsonl(args.stage_rollout_path, record)
             full_actions = np.stack(full_actions)
             # np.save(pathlib.Path(args.video_out_path) / f"rollout_{task_segment}_episode{episode_idx}_{suffix}.npy", full_actions)
 
@@ -346,7 +363,10 @@ def eval_libero(args: Args) -> None:
                     "task": task_description,
                     "episode_index": episode_idx,
                     "success": bool(done),
-                    "steps": step,
+                    "steps": len(full_actions),
+                    "initial_state_sha256": hashlib.sha256(np.asarray(initial_states[episode_idx]).tobytes()).hexdigest(),
+                    "video": video_path.name if video_path else None,
+                    "stage_predictions": stage_records,
                     "inference_calls": inference_calls,
                     "inference_latency_ms_mean": (
                         float(np.mean(inference_latencies_ms)) if inference_latencies_ms else None
@@ -357,6 +377,7 @@ def eval_libero(args: Args) -> None:
                 },
             )
 
+        env.close()
         # Log final results
         logging.info(f"Current task success rate: {float(task_successes) / float(task_episodes)}")
         logging.info(f"Current total success rate: {float(total_successes) / float(total_episodes)}")

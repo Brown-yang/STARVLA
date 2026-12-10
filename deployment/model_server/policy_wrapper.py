@@ -118,6 +118,9 @@ class PolicyServerWrapper:
             "available_unnorm_keys": self._available_unnorm_keys,
             "default_unnorm_key": self._default_unnorm_key,
             "stage_history_length": self._stage_history_length,
+            "stage_history_offsets": self._model_cfg.get("datasets", {}).get("vla_data", {}).get(
+                "stage_history", {}
+            ).get("offsets", []),
         }
         # Enrich with per-embodiment keys when a default processor already exists.
         if self._default_unnorm_key is not None:

@@ -16,6 +16,8 @@ class RLBenchPandaEEDataConfig:
     video_keys = ["video.front", "video.wrist"]
     state_keys = ["state.position", "state.rotation", "state.gripper"]
     action_keys = ["action.position", "action.rotation", "action.gripper"]
+    action_key_dims = {"action.position": 3, "action.rotation": 4, "action.gripper": 1}
+    state_key_dims = {"state.position": 3, "state.rotation": 4, "state.gripper": 1}
     language_keys = ["annotation.human.action.task_description"]
     observation_indices = [0]
     action_indices = list(range(8))

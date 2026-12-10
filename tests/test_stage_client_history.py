@@ -19,6 +19,23 @@ class _FakeWebsocketClient:
 
 
 class StageClientHistoryTest(unittest.TestCase):
+    def test_exact_training_offsets_and_reset_padding(self):
+        meta = {"action_chunk_size": 1, "stage_history_length": 2, "stage_history_offsets": [-4, -2]}
+        with mock.patch.object(interface, "WebsocketClientPolicy", _FakeWebsocketClient), \
+             mock.patch.object(_FakeWebsocketClient, "get_server_metadata", return_value=meta):
+            client = interface.ModelClient(action_ensemble=False, image_size=(2, 2))
+        def send(value, step):
+            image = np.full((2, 2, 3), value, dtype=np.uint8)
+            output = client.step({"image": [image], "lang": "stack"}, step)
+            self.assertEqual(output["action_vector"].shape, (7,))
+            return [int(frame[0][0, 0, 0]) for frame in client.client.requests[-1]["examples"][0]["stage_history_image"]]
+        self.assertEqual(send(10, 0), [10, 10])
+        for i in range(1, 5):
+            send(10 + i, i)
+        self.assertEqual(send(15, 5), [11, 13])
+        client.reset("stack")
+        self.assertEqual(send(80, 0), [80, 80])
+
     def test_client_sends_bounded_past_observation_history(self):
         with mock.patch.object(interface, "WebsocketClientPolicy", _FakeWebsocketClient):
             client = interface.ModelClient(action_ensemble=False)

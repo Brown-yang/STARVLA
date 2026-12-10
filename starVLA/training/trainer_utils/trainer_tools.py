@@ -248,7 +248,7 @@ class TrainerUtils:
         return num_params, num_trainable_params
 
     @staticmethod
-    def load_pretrained_backbones(model, checkpoint_path=None, reload_modules=None):
+    def load_pretrained_backbones(model, checkpoint_path=None, reload_modules=None, require_all_modules=False):
         """
         load checkpoint:
         - if reload_modules is set, load by path part
@@ -293,6 +293,8 @@ class TrainerUtils:
                         print(f"⚠️ parameters not found in checkpoint '{path}'")
                 except AttributeError:
                     print(f"❌ cannot find module path: {path}")
+            if require_all_modules and set(module_paths) != set(loaded_modules):
+                raise ValueError(f"Missing pretrained modules: {sorted(set(module_paths) - set(loaded_modules))}")
         else:  # full load
             try:
                 model.load_state_dict(checkpoint, strict=False)

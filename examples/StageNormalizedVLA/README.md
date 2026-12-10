@@ -1,5 +1,7 @@
 # Stage-Normalized VLA
 
+[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](PAPER_REPRODUCTION.md)
+
 This example is the implementation entry point for
 `current_idea_stage_normalized_vla.md`.
 

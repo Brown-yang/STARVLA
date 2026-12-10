@@ -414,7 +414,10 @@ class Qwen_Stage_GR00T(baseframework):
         current_latent = self._pool_backbone_latent(last_hidden, attention_mask)
         stage_ids = self._stage_ids_from_examples(examples, current_latent.device)
         target_goal_latent = self._target_goal_latent(examples, current_latent.device, current_latent.dtype)
-        action_target_latent = self._action_target_latent(examples, current_latent.device, current_latent.dtype)
+        if self.stage_target_mode == "fixed_horizon":
+            action_target_latent = target_goal_latent
+        else:
+            action_target_latent = self._action_target_latent(examples, current_latent.device, current_latent.dtype)
         supervision_mask = self._stage_supervision_mask(examples, current_latent.device)
         supervision_weights = self._stage_supervision_weights(examples, current_latent.device)
         stage_history_latents = self._stage_history_latents(examples, current_latent)

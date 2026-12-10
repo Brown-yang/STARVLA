@@ -6,7 +6,6 @@ from torch.utils.data import DataLoader
 import numpy as np
 import torch.distributed as dist
 from pathlib import Path
-from starVLA.dataloader.vlm_datasets import make_vlm_dataloader
 
 logger = get_logger(__name__)
 
@@ -33,6 +32,11 @@ def save_dataset_statistics(dataset_statistics, run_dir):
 
 
 
+def make_vlm_dataloader(*args, **kwargs):
+    from starVLA.dataloader.vlm_datasets import make_vlm_dataloader as build_vlm
+    return build_vlm(*args, **kwargs)
+
+
 def build_dataloader(cfg, dataset_py="lerobot_datasets_oxe"): # TODO now here only is get dataset, we need mv dataloader to here
 
     if dataset_py == "lerobot_datasets":
@@ -41,6 +45,7 @@ def build_dataloader(cfg, dataset_py="lerobot_datasets_oxe"): # TODO now here on
 
         vla_dataset = get_vla_dataset(
             data_cfg=vla_dataset_cfg,
+            seed=int(vla_dataset_cfg.get("sampling_seed", 42)),
             balance_dataset_weights=vla_dataset_cfg.get("balance_dataset_weights", False),
             balance_trajectory_weights=vla_dataset_cfg.get("balance_trajectory_weights", False),
         )
