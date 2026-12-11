@@ -327,14 +327,19 @@ class VLATrainer(TrainerUtils):
         if self.accelerator.is_main_process:
             save_format = getattr(self.config.trainer, "save_format", "pt")
             checkpoint_path = os.path.join(self.checkpoint_dir, f"steps_{self.completed_steps}")
+            model_suffix = "_model.safetensors" if save_format == "safetensors" else "_pytorch_model.pt"
+            model_path = checkpoint_path + model_suffix
+            model_tmp = model_path + ".tmp"
+            trainer_state_path = checkpoint_path + "_trainer_state.pt"
+            trainer_state_tmp = trainer_state_path + ".tmp"
 
             state_dict = self.accelerator.get_state_dict(self.model)
             if save_format == "safetensors":
                 from safetensors.torch import save_file
 
-                save_file(state_dict, checkpoint_path + "_model.safetensors")
+                save_file(state_dict, model_tmp)
             elif save_format == "pt":
-                torch.save(state_dict, checkpoint_path + "_pytorch_model.pt")
+                torch.save(state_dict, model_tmp)
             else:
                 raise ValueError(f"Unsupported save_format `{save_format}`. Expected `pt` or `safetensors`.")
 
@@ -344,8 +349,13 @@ class VLATrainer(TrainerUtils):
                     "optimizer": self.optimizer.state_dict(),
                     "lr_scheduler": self.lr_scheduler.state_dict(),
                 },
-                checkpoint_path + "_trainer_state.pt",
+                trainer_state_tmp,
             )
+            # Publish both files only after both serializations succeed. The
+            # resume scanner requires the pair, so an interruption between
+            # these replaces falls back to the previous committed checkpoint.
+            os.replace(model_tmp, model_path)
+            os.replace(trainer_state_tmp, trainer_state_path)
 
             summary_data = {"steps": self.completed_steps}
             with open(os.path.join(self.config.output_dir, "summary.jsonl"), "a") as f:
@@ -560,6 +570,12 @@ class VLATrainer(TrainerUtils):
 
 def main(cfg) -> None:
     accelerator = build_accelerator()
+    # Model/action-head construction below contains random initialization.
+    # Seed before build_framework so a nominally seeded from-scratch BC run is
+    # actually reproducible. Keep the per-rank offset used by the trainer.
+    rank = dist.get_rank() if dist.is_initialized() else accelerator.process_index
+    seed = int(cfg.seed) + rank if hasattr(cfg, "seed") else rank + 3047
+    set_seed(seed)
     logger.info("VLA Training :: Warming Up")
 
     cfg = wrap_config(cfg)

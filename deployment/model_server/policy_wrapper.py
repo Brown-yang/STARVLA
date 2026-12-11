@@ -133,6 +133,7 @@ class PolicyServerWrapper:
         self,
         examples: List[dict],
         unnorm_key: Optional[str] = None,
+        inference_seed: Optional[int] = None,
         **kwargs,
     ) -> Dict[str, np.ndarray]:
         """Run the framework, then un-normalize via training-time transforms.
@@ -158,7 +159,19 @@ class PolicyServerWrapper:
                 )
         proc = self._get_processor(effective_key)
 
-        out = self._framework.predict_action(examples=examples, **kwargs)
+        if inference_seed is None:
+            out = self._framework.predict_action(examples=examples, **kwargs)
+        else:
+            # Isolate each action-chunk sample from process-global RNG state.
+            # This makes resumed evaluation identical to uninterrupted
+            # evaluation even when earlier completed episodes are skipped.
+            parameter = next(self._framework.parameters())
+            devices = [parameter.device.index or 0] if parameter.is_cuda else []
+            with torch.random.fork_rng(devices=devices):
+                torch.manual_seed(int(inference_seed))
+                if parameter.is_cuda:
+                    torch.cuda.manual_seed_all(int(inference_seed))
+                out = self._framework.predict_action(examples=examples, **kwargs)
         normalized = np.asarray(out["normalized_actions"])  # (B, T, D)
 
         unnorm = np.stack(
@@ -166,6 +179,8 @@ class PolicyServerWrapper:
             axis=0,
         )
         response = {"actions": unnorm}
+        if inference_seed is not None:
+            response["inference_seed"] = np.asarray(int(inference_seed), dtype=np.int64)
         # Preserve lightweight stage diagnostics for predicted-stage rollout
         # evaluation. Existing clients that only read ``actions`` remain
         # unchanged, while CALVIN/RLBench evaluators can log these fields.

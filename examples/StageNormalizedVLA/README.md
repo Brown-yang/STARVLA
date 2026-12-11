@@ -1,6 +1,6 @@
 # Stage-Normalized VLA
 
-[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](PAPER_REPRODUCTION.md)
+[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](PAPER_REPRODUCTION.md) · [当前复现进展](PAPER_REPRODUCTION_PROGRESS.md)
 
 This example is the implementation entry point for
 `current_idea_stage_normalized_vla.md`.
@@ -164,9 +164,13 @@ examples/StageNormalizedVLA/train_files/
   starvla_stage_gr00t_libero_qwen25_published_bc.yaml
 ```
 
-It uses `StarVLA/Qwen2.5-VL-GR00T-LIBERO-4in1` step 30k as the frozen reference
-and reloads only `action_model`. This is a compatibility/initialization track;
-Qwen3 and Qwen2.5 results must be reported as separate backbone settings.
+The downloaded `StarVLA/Qwen2.5-VL-GR00T-LIBERO-4in1` step-30k checkpoint is
+used only for compatibility and external-reference diagnostics: it has already
+seen LIBERO-Goal and therefore cannot initialize the paper's formal BC row.
+The formal queue first trains `qwen_gr00t_bc_baseline` from a fresh GR00T
+action head on Goal, then reloads that exact action head for every stage-aware
+comparison; SPF also freezes it as its proximal reference. Qwen3 and Qwen2.5
+results must be reported as separate backbone settings.
 
 After generating the complete canonical annotation artifact, run a CPU-only
 trainer pilot (no final checkpoint is saved) with:
@@ -441,7 +445,7 @@ python examples/StageNormalizedVLA/experiments/audit_reproduction.py
 The manifest covers:
 
 - `qwen_gr00t_bc_baseline`
-- `stage_condition_only_no_target_loss`
+- `stage_condition_only`
 - `fixed_horizon_wm`
 - `stage_normalized_wm`
 - `uniform_stage_source`
@@ -455,10 +459,12 @@ The manifest covers:
 - `spf_beta_05`, `spf_beta_20`
 - `spf_prox_001`, `spf_prox_010`
 
-`stage_condition_only_no_target_loss` explicitly sets
+`stage_condition_only` explicitly sets
 `condition_mode=stage_label`: its action-side token depends only on the stage
-embedding, not on `predicted_goal`. This makes it a valid test of “stage label
-conditioning” rather than an unsupervised world-model variant.
+embedding, not on `predicted_goal`. Its tracker classification loss remains
+enabled so deployment can infer the label online, while both stage-goal and
+action-conditioned dynamics losses are zero. This makes it a valid test of
+“stage label conditioning” rather than a latent world-model variant.
 
 CSV headers for required result artifacts are under:
 
@@ -543,6 +549,14 @@ python examples/StageNormalizedVLA/experiments/analyze_stage_tracker_rollout.py 
   --output paper/results/annotation_quality_predicted_tracker.csv
 ```
 
+The rollout and oracle files must describe the same trajectories and timestep
+indexing. LIBERO simulator IDs such as `task_0_episode_3` do not correspond to
+the numeric training-demonstration IDs, so training annotations are not a
+valid rollout oracle. The analyzer fails on zero aligned steps instead of
+silently reporting zero agreement. Reproducing the paper's rollout stage error
+therefore requires simulator-side semantic event labels or the original
+aligned rollout annotations; neither is included in the supplied PDF/assets.
+
 For SPF stability evidence:
 
 ```bash
@@ -552,6 +566,51 @@ python examples/StageNormalizedVLA/experiments/analyze_flow_stability.py \
   --proximal-weight 0.05 \
   --output paper/results/flow_stability.csv
 ```
+
+The formal queue additionally evaluates Full SG-Prox and No-proximal at
+20k/40k/60k/80k/100k checkpoints, with ten episodes for every LIBERO-Goal task
+and each training seed.  This produces
+`paper/results/flow_stability_curve.csv`.  We use held-out task success versus
+normalized training progress because the PDF does not disclose the exact
+"normalized metric" plotted in Figure 6(c); this implementation choice is
+therefore explicit and must not be presented as the unpublished original
+metric.
+
+Figure 7 qualitative evidence is generated separately from the 500-episode
+formal grid:
+
+```bash
+bash examples/StageNormalizedVLA/scripts/evaluate_qualitative_rollouts.sh
+```
+
+It saves four videos and extracts the first frame for every stage ID actually
+emitted by the online tracker. Missing stages are recorded rather than filled
+or relabeled. The implementation's canonical stage 3 is `manipulate`, whereas
+the PDF uses both `Man.` and `Lift` in different figure text; the original
+mapping is unavailable.
+
+This small qualitative run also enables `LOG_STAGE_GOAL_VECTORS=true`, so each
+fresh action-chunk record retains the predicted stage-goal vector and the
+corresponding unnormalized eight-step action chunk. The 500-episode formal
+grid leaves this disabled to avoid many gigabytes of redundant JSON. These
+records supply two of the three Figure 8 inputs; true stage-end rollout
+latents still require an aligned simulator oracle.
+
+For Figure 8, once an auditable NPZ containing rollout-state predicted goals,
+subsequent action chunks, true stage-end latents, task IDs, and stage IDs is
+available, run:
+
+```bash
+python examples/StageNormalizedVLA/experiments/analyze_stage_goal_similarity.py \
+  --input paper/raw_diagnostics/stage_goal_similarity_rollouts.npz
+```
+
+The analyzer forms pairs only within the same task and semantic stage and
+retains the exact indices. The PDF does not specify action normalization or
+pair subsampling, so the output summary records this reproduction's formula
+and seed. The supplied PDF and dataset do not include aligned rollout oracle
+stage-end latents; the paper's reported correlations cannot be independently
+recreated until those records are collected or provided.
 
 For annotation/training/inference cost evidence:
 

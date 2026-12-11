@@ -234,7 +234,7 @@ continue to reject full SPF runs without `trainer.pretrained_checkpoint`.
 
 The LeRobot manifest builder produced 428 valid LIBERO Goal video records. The
 Qwen3-VL-4B CPU annotation pass is now complete: the post-processed canonical
-artifact contains 1,933 non-overlapping semantic segments spanning all 428
+artifact contains 1,935 non-overlapping semantic segments spanning all 428
 trajectories and all 52,042 robot steps. The merged timing log contains one
 successful record per trajectory and sums to 9.98 CPU model-hours. The local
 artifacts are:
@@ -341,16 +341,23 @@ the lightweight unit tests:
 | RLBench contact-rich evaluation | RLBench tasks and evaluator | `paper/results/rlbench_task_results.csv` and `stagewise_results.csv`. |
 | Stage source ablation | Uniform/coarse/Video-LLM/oracle annotations | `paper/results/annotation_quality.csv` and ablation rows. |
 | Proximal stability sweep | Multiple `proximal_weight` and clipping settings | `paper/results/flow_stability.csv`. |
+| Figure 6(c) checkpoint curve | Full/No-prox checkpoints at 20k intervals | `paper/results/flow_stability_curve.csv`; explicitly uses held-out task success because the PDF omits its normalized-metric definition. |
+| Figure 7 qualitative frames | Four Full-method simulator rollouts | Videos, predicted-stage JSONL, and `paper/results/qualitative_stage_frames_manifest.jsonl`. |
+| Figure 8 paired similarity | Aligned rollout goals, action chunks, and true stage-end latents | Pair CSV and correlation summary; original aligned oracle records are not supplied. |
 | Efficiency accounting | Annotation time, training cost, inference overhead | `paper/results/efficiency_costs.csv`. |
 
 ## Reviewer-Critical Checks
 
 Before reporting paper numbers, confirm these conditions from logs and configs:
 
+- Train the formal `qwen_gr00t_bc_baseline` without a LIBERO-trained policy
+  checkpoint, then initialize every stage-aware row from its final action head.
+  The published LIBERO-4in-1 checkpoint is diagnostic-only.
 - Same backbone, visual encoder, action horizon, data split, and seed protocol
   across fixed-H and stage-normalized comparisons.
-- `stage_condition_only_no_target_loss` has `loss_weight: 0.0` and SPF disabled.
-- `stage_condition_only_no_target_loss` uses `condition_mode: stage_label`, so its token cannot encode a predicted goal.
+- `stage_condition_only` has stage-goal and dynamics loss weights at `0.0`,
+  retains a positive online tracker classification loss, and has SPF disabled.
+- `stage_condition_only` uses `condition_mode: stage_label`, so its token cannot encode a predicted goal.
 - `fixed_horizon_wm` changes only the target mode and fixed-H target source.
 - `stage_normalized_wm_full_spf` logs both `stage_flow_weight_mean` and
   `stage_proximal_loss`.

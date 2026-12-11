@@ -289,10 +289,11 @@ class TrainerUtils:
                         if rank == 0:
                             print(f"✅ parameters loaded to module '{path}'")
                         loaded_modules.append(path)
-                    else:
-                        print(f"⚠️ parameters not found in checkpoint '{path}'")
-                except AttributeError:
-                    print(f"❌ cannot find module path: {path}")
+                    elif not require_all_modules:
+                        raise KeyError(f"parameters not found in checkpoint for requested module '{path}'")
+                except AttributeError as exc:
+                    if not require_all_modules:
+                        raise AttributeError(f"cannot find requested module path '{path}'") from exc
             if require_all_modules and set(module_paths) != set(loaded_modules):
                 raise ValueError(f"Missing pretrained modules: {sorted(set(module_paths) - set(loaded_modules))}")
         else:  # full load
@@ -521,7 +522,10 @@ class TrainerUtils:
             self.accelerator.print(f"No checkpoints found in {checkpoint_dir}")
             return None, 0
 
-        # Extract step numbers and sort
+        # Extract step numbers and sort. A model file is not a committed
+        # resumable checkpoint unless its optimizer/scheduler companion also
+        # exists and is non-empty. This skips a half-written latest save and
+        # safely falls back to the previous complete pair.
         try:
             checkpoints_with_steps = [
                 (ckpt, int(re.search(r"steps_(\d+)_(?:pytorch_model\.pt|model\.safetensors)$", ckpt).group(1)))
@@ -531,9 +535,22 @@ class TrainerUtils:
             self.accelerator.print(f"Error parsing checkpoint filenames: {e}")
             return None, 0
 
-        # Sort by step number and get the latest checkpoint
-        checkpoints_with_steps.sort(key=lambda x: x[1])
-        latest_checkpoint, completed_steps = checkpoints_with_steps[-1]
+        checkpoints_with_steps.sort(key=lambda x: x[1], reverse=True)
+        committed = []
+        for checkpoint, steps in checkpoints_with_steps:
+            trainer_state = os.path.join(checkpoint_dir, f"steps_{steps}_trainer_state.pt")
+            if os.path.isfile(trainer_state) and os.path.getsize(trainer_state) > 0:
+                committed.append((checkpoint, steps))
+            else:
+                self.accelerator.print(
+                    f"Skipping incomplete checkpoint without trainer state: "
+                    f"{os.path.join(checkpoint_dir, checkpoint)}"
+                )
+        if not committed:
+            self.accelerator.print(f"No committed model/trainer-state checkpoint pairs in {checkpoint_dir}")
+            return None, 0
+
+        latest_checkpoint, completed_steps = committed[0]
 
         latest_checkpoint_path = os.path.join(checkpoint_dir, latest_checkpoint)
         self.accelerator.print(f"Latest checkpoint found: {latest_checkpoint_path}")

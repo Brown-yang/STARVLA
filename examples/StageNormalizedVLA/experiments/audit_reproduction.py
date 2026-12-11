@@ -17,6 +17,7 @@ import yaml
 
 REQUIRED_FILES = [
     "current_idea_stage_normalized_vla.md",
+    "examples/StageNormalizedVLA/paper_reported_results.json",
     "starVLA/model/modules/world_model/stage_normalized.py",
     "starVLA/model/framework/VLM4A/QwenStageGR00T.py",
     "starVLA/model/modules/action_model/flow_losses.py",
@@ -25,10 +26,15 @@ REQUIRED_FILES = [
     "starVLA/training/trainer_utils/latent_artifacts.py",
     "starVLA/training/trainer_utils/metrics.py",
     "examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml",
+    "examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero_qwen25_published_bc.yaml",
     "examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_calvin.yaml",
     "examples/StageNormalizedVLA/experiments/ablation_manifest.yaml",
     "examples/StageNormalizedVLA/experiments/render_ablation_commands.py",
     "examples/StageNormalizedVLA/experiments/check_runtime_assets.py",
+    "examples/StageNormalizedVLA/experiments/verify_download_assets.py",
+    "examples/StageNormalizedVLA/experiments/verify_seed_reproducibility.py",
+    "examples/StageNormalizedVLA/experiments/verify_stage_flow_warmup.py",
+    "examples/StageNormalizedVLA/experiments/verify_training_dataset_coverage.py",
     "examples/StageNormalizedVLA/experiments/smoke_stage_dataloader.py",
     "examples/StageNormalizedVLA/experiments/smoke_stage_model.py",
     "examples/StageNormalizedVLA/experiments/analyze_eval_results.py",
@@ -36,7 +42,29 @@ REQUIRED_FILES = [
     "examples/StageNormalizedVLA/experiments/analyze_annotation_quality.py",
     "examples/StageNormalizedVLA/experiments/analyze_stage_tracker_rollout.py",
     "examples/StageNormalizedVLA/experiments/analyze_flow_stability.py",
+    "examples/StageNormalizedVLA/experiments/build_flow_stability_curve.py",
+    "examples/StageNormalizedVLA/experiments/extract_qualitative_stage_frames.py",
+    "examples/StageNormalizedVLA/experiments/plot_reproduction_figures.py",
+    "examples/StageNormalizedVLA/experiments/report_reproduction_status.py",
+    "examples/StageNormalizedVLA/experiments/analyze_stage_goal_similarity.py",
     "examples/StageNormalizedVLA/experiments/analyze_efficiency_costs.py",
+    "examples/StageNormalizedVLA/experiments/aggregate_libero_bootstrap.py",
+    "examples/StageNormalizedVLA/experiments/build_final_paper_tables.py",
+    "examples/StageNormalizedVLA/experiments/aggregate_real_robot.py",
+    "examples/StageNormalizedVLA/scripts/setup_libero_env.sh",
+    "examples/StageNormalizedVLA/scripts/download_official_libero_goal.sh",
+    "examples/StageNormalizedVLA/scripts/run_libero_eval.sh",
+    "examples/StageNormalizedVLA/scripts/run_paper_training_queue.sh",
+    "examples/StageNormalizedVLA/scripts/watch_paper_training_queue.sh",
+    "examples/StageNormalizedVLA/scripts/watch_official_libero_goal_download.sh",
+    "examples/StageNormalizedVLA/scripts/smoke_first_stage_checkpoint.sh",
+    "examples/StageNormalizedVLA/scripts/evaluate_flow_stability_curve.sh",
+    "examples/StageNormalizedVLA/scripts/evaluate_qualitative_rollouts.sh",
+    "examples/StageNormalizedVLA/scripts/run_paper_diagnostics.sh",
+    "examples/StageNormalizedVLA/scripts/watch_paper_diagnostics.sh",
+    "examples/StageNormalizedVLA/scripts/watch_reproduction_status.sh",
+    "examples/StageNormalizedVLA/REAL_ROBOT_REPRODUCTION.md",
+    "examples/StageNormalizedVLA/DOWNLOAD_MANIFEST.md",
 ]
 
 REQUIRED_SCHEMAS = {
@@ -158,7 +186,7 @@ REQUIRED_SCHEMAS = {
 
 REQUIRED_EXPERIMENTS = {
     "qwen_gr00t_bc_baseline",
-    "stage_condition_only_no_target_loss",
+    "stage_condition_only",
     "fixed_horizon_wm",
     "stage_normalized_wm",
     "uniform_stage_source",
@@ -194,12 +222,18 @@ def _check_files(root: Path) -> list[str]:
 
 def _check_config(root: Path) -> list[str]:
     errors = []
-    config_path = root / "examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml"
+    config_path = (
+        root
+        / "examples/StageNormalizedVLA/train_files/"
+        "starvla_stage_gr00t_libero_qwen25_published_bc.yaml"
+    )
     if not config_path.exists():
         return ["missing training config"]
     config = _read_yaml(config_path)
     expected_values = {
         "framework.name": "QwenStageGR00T",
+        "framework.qwenvl.base_vlm": "./playground/Pretrained_models/Qwen2.5-VL-3B-Instruct",
+        "framework.action_model.action_horizon": 8,
         "framework.stage_world_model.target_mode": "stage_completion",
         "framework.stage_world_model.condition_mode": "stage_goal",
         "framework.stage_world_model.use_stage_condition": True,
@@ -211,6 +245,16 @@ def _check_config(root: Path) -> list[str]:
         "framework.stage_flow_optimization.reward_warmup_steps": 1000,
         "datasets.vla_data.stage_annotations.include_stage_end_image": True,
         "datasets.vla_data.fixed_horizon_target.horizon": 8,
+        "datasets.vla_data.data_root_dir": "playground/Datasets/LEROBOT_LIBERO_DATA",
+        "datasets.vla_data.data_mix": "libero_goal",
+        "trainer.pretrained_checkpoint": (
+            "playground/Pretrained_models/Qwen2.5-VL-GR00T-LIBERO-4in1/"
+            "checkpoints/steps_30000_pytorch_model.pt"
+        ),
+        "trainer.reload_modules": "action_model",
+        "trainer.max_train_steps": 100000,
+        "trainer.save_interval": 5000,
+        "trainer.freeze_modules": "qwen_vl_interface",
     }
     for dotted, expected in expected_values.items():
         actual = _get_nested(config, dotted)
@@ -247,6 +291,40 @@ def _check_manifest(root: Path) -> list[str]:
         errors.append(f"ablation manifest missing experiments: {sorted(missing)}")
 
     by_name = {experiment.get("name"): experiment for experiment in experiments}
+    baseline_overrides = (by_name.get("qwen_gr00t_bc_baseline", {}).get("overrides", {}) or {})
+    if baseline_overrides.get("trainer.pretrained_checkpoint") is not None:
+        errors.append("formal BC must not initialize from a LIBERO-trained checkpoint")
+    if baseline_overrides.get("framework.name") != "QwenGR00T":
+        errors.append("formal BC must use the QwenGR00T framework")
+
+    formal_bc_initialized = {
+        "stage_condition_only",
+        "fixed_horizon_wm",
+        "stage_normalized_wm",
+        "uniform_stage_source",
+        "coarse_phase_source",
+        "stage_flow_without_proximal",
+        "stage_normalized_wm_full_spf",
+    }
+    for name in formal_bc_initialized:
+        overrides = (by_name.get(name, {}).get("overrides", {}) or {})
+        if overrides.get("trainer.pretrained_checkpoint") != "${BC_CHECKPOINT}":
+            errors.append(f"{name} must initialize from the formal BC checkpoint")
+        if overrides.get("trainer.reload_modules") != "action_model":
+            errors.append(f"{name} must reload the formal BC action_model")
+
+    non_spf_world_models = {
+        "stage_condition_only",
+        "fixed_horizon_wm",
+        "stage_normalized_wm",
+        "uniform_stage_source",
+        "coarse_phase_source",
+    }
+    for name in non_spf_world_models:
+        overrides = (by_name.get(name, {}).get("overrides", {}) or {})
+        if overrides.get("framework.stage_world_model.dynamics_loss_weight") != 0.0:
+            errors.append(f"{name} must not train the SPF-only dynamics predictor")
+
     full = by_name.get("stage_normalized_wm_full_spf", {})
     full_overrides = full.get("overrides", {}) or {}
     if full_overrides.get("framework.stage_flow_optimization.enabled") is not True:
@@ -271,12 +349,16 @@ def _check_manifest(root: Path) -> list[str]:
     if fixed_overrides.get("framework.stage_world_model.use_stage_condition") is not False:
         errors.append("fixed_horizon_wm must not use semantic stage conditioning")
 
-    condition_only = by_name.get("stage_condition_only_no_target_loss", {})
+    condition_only = by_name.get("stage_condition_only", {})
     condition_overrides = condition_only.get("overrides", {}) or {}
     if condition_overrides.get("framework.stage_world_model.loss_weight") != 0.0:
-        errors.append("stage_condition_only_no_target_loss must set loss_weight=0.0")
+        errors.append("stage_condition_only must set loss_weight=0.0")
+    if condition_overrides.get("framework.stage_world_model.dynamics_loss_weight") != 0.0:
+        errors.append("stage_condition_only must set dynamics_loss_weight=0.0")
+    if float(condition_overrides.get("framework.stage_world_model.stage_tracker_loss_weight", 0.0)) <= 0:
+        errors.append("stage_condition_only must train the online stage tracker")
     if condition_overrides.get("framework.stage_world_model.condition_mode") != "stage_label":
-        errors.append("stage_condition_only_no_target_loss must use stage_label conditioning")
+        errors.append("stage_condition_only must use stage_label conditioning")
     return errors
 
 

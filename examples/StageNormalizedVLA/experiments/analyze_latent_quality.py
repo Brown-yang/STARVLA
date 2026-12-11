@@ -149,13 +149,20 @@ def write_rows(rows: list[dict[str, Any]], output_path: str | Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="CSV/NPZ latent transition artifact.")
+    parser.add_argument(
+        "--input",
+        required=True,
+        nargs="+",
+        help="One or more CSV/NPZ latent transition artifacts.",
+    )
     parser.add_argument(
         "--output",
         default="examples/StageNormalizedVLA/results_schema/latent_quality.csv",
     )
     args = parser.parse_args(argv)
-    rows = summarize_latent_quality(args.input)
+    rows = []
+    for input_path in args.input:
+        rows.extend(summarize_latent_quality(input_path))
     write_rows(rows, args.output)
     print(f"Wrote {len(rows)} latent-quality rows to {args.output}")
     return 0

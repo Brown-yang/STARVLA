@@ -5,7 +5,11 @@
 import argparse
 import logging
 import os
+import random
 import socket
+
+import numpy as np
+import torch
 
 from deployment.model_server.policy_wrapper import PolicyServerWrapper
 from deployment.model_server.tools.websocket_policy_server import WebsocketPolicyServer
@@ -18,6 +22,12 @@ def main(args) -> None:
     eval clients (LIBERO / SimplerEnv / etc.) just need to forward `examples`
     and consume already-unnormalized actions from the response.
     """
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(args.seed)
+
     wrapper = PolicyServerWrapper(
         ckpt_path=args.ckpt_path,
         device=args.device,
@@ -46,6 +56,7 @@ def build_argparser():
     parser.add_argument("--port", type=int, default=10093)
     parser.add_argument("--use_bf16", action="store_true")
     parser.add_argument("--device", default="cuda", help="Policy device, e.g. cuda, cuda:0, or cpu.")
+    parser.add_argument("--seed", type=int, default=42, help="Deterministic model-load/inference seed.")
     parser.add_argument("--idle_timeout", type=int, default=1800, help="Idle timeout in seconds, -1 means never close")
     return parser
 

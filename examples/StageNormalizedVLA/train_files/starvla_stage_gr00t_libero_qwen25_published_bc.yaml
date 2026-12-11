@@ -102,9 +102,9 @@ datasets:
     stage_history:
       offsets: [-4, -2]
     stage_annotations:
-      # Absolute because LeRobot resolves relative annotation paths under the
-      # dataset directory. Override this path when moving the workspace.
-      path: /data/starVLA/playground/StageAnnotations/libero_goal_videollm_canonical.jsonl
+      # Relative paths are resolved under each LeRobot dataset directory.
+      # The canonical Video-LLM artifact is installed here after annotation.
+      path: meta/stage_annotations.jsonl
       confidence_threshold: 0.2
       merge_short_stages: 2
       smooth_label_flips: 1

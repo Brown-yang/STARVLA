@@ -136,13 +136,22 @@ def _inference_extra_ms(
     direct = _first_numeric(rows, ("inference_extra_ms", "extra_ms", "overhead_ms"))
     if direct is not None:
         return direct
-    method = _first_numeric(rows, ("method_latency_ms", "stage_latency_ms", "latency_ms"))
+    method = _first_numeric(
+        rows,
+        ("method_latency_ms", "stage_latency_ms", "latency_ms", "inference_latency_ms_mean"),
+    )
     baseline = _first_numeric(rows, ("baseline_latency_ms", "base_latency_ms"))
     if method is not None and baseline is not None:
         return method - baseline
     if baseline_rows:
-        method = _mean_numeric(rows, ("method_latency_ms", "stage_latency_ms", "latency_ms"))
-        baseline = _mean_numeric(baseline_rows, ("baseline_latency_ms", "base_latency_ms", "latency_ms"))
+        method = _mean_numeric(
+            rows,
+            ("method_latency_ms", "stage_latency_ms", "latency_ms", "inference_latency_ms_mean"),
+        )
+        baseline = _mean_numeric(
+            baseline_rows,
+            ("baseline_latency_ms", "base_latency_ms", "latency_ms", "inference_latency_ms_mean"),
+        )
         if method is not None and baseline is not None:
             return method - baseline
     return None

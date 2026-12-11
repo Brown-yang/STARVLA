@@ -1,6 +1,7 @@
 import dataclasses
 import hashlib
 import json
+import random
 import logging
 import math
 import os
@@ -16,6 +17,8 @@ from libero.libero.envs import OffScreenRenderEnv
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 from examples.LIBERO.eval_files.model2libero_interface import ModelClient
+from examples.LIBERO.eval_files.jsonl_utils import append_jsonl as _append_jsonl
+from examples.LIBERO.eval_files.eval_seed import seed_episode
 
 LIBERO_DUMMY_ACTION = [0.0] * 6 + [-1.0]
 LIBERO_ENV_RESOLUTION = 256  # resolution used to render training data
@@ -62,21 +65,13 @@ class Args:
     results_path: str = ""
     episode_results_path: str = ""
     stage_rollout_path: str = ""
+    log_stage_goal_vectors: bool = False
     save_videos: bool = True
     use_ddim: bool = True
     num_ddim_steps: int = 10
     action_ensemble: bool = True
     action_ensemble_horizon: int = 3
     resume: bool = True
-
-
-def _append_jsonl(path: str, record: dict) -> None:
-    if not path:
-        return
-    output = pathlib.Path(path)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with open(output, "a") as f:
-        f.write(json.dumps(record) + "\n")
 
 
 def _load_task_init_states(task_suite, task_id: int):
@@ -101,10 +96,17 @@ def _load_completed_episodes(path: str, args: Args) -> dict[tuple[int, int], dic
         return {}
     completed = {}
     with open(path, "r") as f:
-        for line in f:
+        for line_number, line in enumerate(f, 1):
             if not line.strip():
                 continue
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                # A killed rollout can leave one truncated append at EOF.  Do
+                # not make the entire resumable job unrecoverable: the strict
+                # final grid check will still reject any missing episode.
+                logging.warning("Ignoring malformed JSONL row %s:%d: %s", path, line_number, exc)
+                continue
             if (
                 row.get("event") == "episode_result"
                 and row.get("task_suite") == args.task_suite_name
@@ -121,6 +123,7 @@ def eval_libero(args: Args) -> None:
     # Set random seed
     if args.start_episode < 0 or args.num_trials_per_task < 1:
         raise ValueError("Invalid reset interval")
+    random.seed(args.seed)
     np.random.seed(args.seed)
     completed_episodes = _load_completed_episodes(args.episode_results_path, args)
     if args.resume and args.results_path:
@@ -204,7 +207,11 @@ def eval_libero(args: Args) -> None:
             logging.info(f"\nTask: {task_description}")
 
             # Reset environment
-            client_model.reset(task_description=task_description)  # Reset the client connection
+            # A stable per-episode base seed also makes resumed evaluation
+            # reproduce an uninterrupted run after completed episodes are skipped.
+            episode_seed = args.seed * 1_000_000 + task_id * 10_000 + episode_idx * 100
+            seed_episode(env, episode_seed)
+            client_model.reset(task_description=task_description, episode_seed=episode_seed)
             env.reset()
 
             # Set initial states
@@ -280,22 +287,33 @@ def eval_libero(args: Args) -> None:
                         predicted_stage = int(
                             np.asarray(diagnostics["predicted_stage_id"]).reshape(-1)[0]
                         )
-                        stage_records.append(
-                            {
-                                "event": "stage_prediction",
-                                "benchmark": "libero",
-                                "task_suite": args.task_suite_name,
-                                "task_id": task_id,
-                                "task": task_description,
-                                "trajectory_id": f"task_{task_id}_episode_{episode_idx}",
-                                "episode_index": episode_idx,
-                                "step_index": step,
-                                "predicted_stage_id": predicted_stage,
-                                "inference_latency_ms": latency_ms,
-                                "checkpoint": args.pretrained_path,
-                                "seed": args.seed,
-                            },
-                        )
+                        stage_record = {
+                            "event": "stage_prediction",
+                            "benchmark": "libero",
+                            "task_suite": args.task_suite_name,
+                            "task_id": task_id,
+                            "task": task_description,
+                            "trajectory_id": f"task_{task_id}_episode_{episode_idx}",
+                            "episode_index": episode_idx,
+                            "step_index": step,
+                            "predicted_stage_id": predicted_stage,
+                            "inference_latency_ms": latency_ms,
+                            "checkpoint": args.pretrained_path,
+                            "seed": args.seed,
+                        }
+                        if args.log_stage_goal_vectors:
+                            if "stage_goal_latent" in diagnostics:
+                                stage_record["predicted_stage_goal"] = (
+                                    np.asarray(diagnostics["stage_goal_latent"], dtype=np.float32)
+                                    .reshape(-1)
+                                    .tolist()
+                                )
+                            action_chunk = response.get("policy_action_chunk")
+                            if action_chunk is not None:
+                                stage_record["subsequent_action_chunk"] = (
+                                    np.asarray(action_chunk, dtype=np.float32).tolist()
+                                )
+                        stage_records.append(stage_record)
 
                 world_vector_delta = np.asarray(raw_action.get("world_vector"), dtype=np.float32).reshape(-1)
                 rotation_delta = np.asarray(raw_action.get("rotation_delta"), dtype=np.float32).reshape(-1)
@@ -373,6 +391,14 @@ def eval_libero(args: Args) -> None:
                     ),
                     "checkpoint": args.pretrained_path,
                     "seed": args.seed,
+                    "episode_inference_seed_base": episode_seed,
+                    "simulator_episode_seed": episode_seed,
+                    "use_ddim": args.use_ddim,
+                    "num_ddim_steps": args.num_ddim_steps,
+                    "action_ensemble": args.action_ensemble,
+                    "action_ensemble_horizon": args.action_ensemble_horizon,
+                    "max_policy_steps": max_steps,
+                    "stabilization_steps": args.num_steps_wait,
                     "job_name": args.job_name,
                 },
             )
@@ -411,6 +437,10 @@ def eval_libero(args: Args) -> None:
             "success_rate": float(total_successes) / float(total_episodes),
             "checkpoint": args.pretrained_path,
             "seed": args.seed,
+            "use_ddim": args.use_ddim,
+            "num_ddim_steps": args.num_ddim_steps,
+            "action_ensemble": args.action_ensemble,
+            "action_ensemble_horizon": args.action_ensemble_horizon,
             "job_name": args.job_name,
         },
     )

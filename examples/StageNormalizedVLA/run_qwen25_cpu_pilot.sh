@@ -12,7 +12,7 @@ export MKL_NUM_THREADS="${MKL_NUM_THREADS:-16}"
 unset CUDA_DEVICE_MEMORY_SHARED_CACHE
 unset NVIDIA_VISIBLE_DEVICES
 
-PYTHON_BIN="${PYTHON_BIN:-/opt/miniconda/envs/VLA_JEPA/bin/python}"
+PYTHON_BIN="${PYTHON_BIN:-/home/wy2025030152/.conda/envs/starVLA/bin/python}"
 PILOT_STEPS="${PILOT_STEPS:-5}"
 PILOT_BATCH_SIZE="${PILOT_BATCH_SIZE:-2}"
 PILOT_RUN_ID="${PILOT_RUN_ID:-stage_qwen25_full_spf_cpu_pilot}"

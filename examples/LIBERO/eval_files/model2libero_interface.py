@@ -89,12 +89,14 @@ class ModelClient:
         self.last_policy_diagnostics: dict = {}
         self.last_inference_latency_ms: Optional[float] = None
         self.inference_refreshed = False
+        self.episode_seed: Optional[int] = None
+        self.episode_inference_index = 0
 
     def _add_image_to_history(self, image: np.ndarray) -> None:
         self.image_history.append(image)
         self.num_image_history = min(self.num_image_history + 1, self.horizon)
 
-    def reset(self, task_description: str) -> None:
+    def reset(self, task_description: str, episode_seed: Optional[int] = None) -> None:
         self.task_description = task_description
         self.image_history.clear()
         self.stage_image_history.clear()
@@ -109,6 +111,8 @@ class ModelClient:
         self.last_policy_diagnostics = {}
         self.last_inference_latency_ms = None
         self.inference_refreshed = False
+        self.episode_seed = episode_seed
+        self.episode_inference_index = 0
 
     def step(self, example: dict, step: int = 0, **kwargs) -> dict:
         """One env step.
@@ -159,6 +163,9 @@ class ModelClient:
                 "use_ddim": self.use_ddim,
                 "num_ddim_steps": self.num_ddim_steps,
             }
+            if self.episode_seed is not None:
+                vla_input["inference_seed"] = self.episode_seed + self.episode_inference_index
+                self.episode_inference_index += 1
             inference_started = time.perf_counter()
             response = self.client.predict_action(vla_input)
             self.last_inference_latency_ms = (time.perf_counter() - inference_started) * 1000.0
@@ -188,6 +195,7 @@ class ModelClient:
             "raw_action": raw_action,
             "action_vector": raw_actions[0].copy(),
             "policy_diagnostics": self.last_policy_diagnostics,
+            "policy_action_chunk": self.raw_actions if self.inference_refreshed else None,
             "inference_latency_ms": self.last_inference_latency_ms,
             "inference_refreshed": self.inference_refreshed,
         }

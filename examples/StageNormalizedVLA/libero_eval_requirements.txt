@@ -10,3 +10,4 @@ future==0.18.2
 imageio
 imageio-ffmpeg
 tyro
+PyYAML

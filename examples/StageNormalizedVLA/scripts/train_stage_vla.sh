@@ -25,8 +25,7 @@ PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$PROJECT_ROOT"
 
 CONFIG="examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero_qwen25_published_bc.yaml"
-ACCELERATE_BIN="${ACCELERATE_BIN:-/opt/miniconda/envs/VLA_JEPA/bin/accelerate}"
-BC_CHECKPOINT="${BC_CHECKPOINT:-playground/Pretrained_models/Qwen2.5-VL-GR00T-LIBERO-4in1/checkpoints/steps_30000_pytorch_model.pt}"
+ACCELERATE_BIN="${ACCELERATE_BIN:-/home/wy2025030152/.conda/envs/starVLA/bin/accelerate}"
 ANNOTATIONS="${ANNOTATIONS:-$PROJECT_ROOT/playground/StageAnnotations/libero_goal_videollm_canonical.jsonl}"
 UNIFORM_ANN="${UNIFORM_ANN:-$PROJECT_ROOT/playground/StageAnnotations/libero_goal_uniform.jsonl}"
 COARSE_ANN="${COARSE_ANN:-$PROJECT_ROOT/playground/StageAnnotations/libero_goal_coarse.jsonl}"
@@ -35,11 +34,19 @@ RUN_ROOT_DIR="${RUN_ROOT_DIR:-playground/Checkpoints}"
 MAX_TRAIN_STEPS="${MAX_TRAIN_STEPS:-100000}"
 SAVE_INTERVAL="${SAVE_INTERVAL:-5000}"
 LOGGING_FREQUENCY="${LOGGING_FREQUENCY:-10}"
+SEED="${SEED:-42}"
+BC_RUN_ID="${BC_RUN_ID:-qwen_gr00t_bc_baseline_seed${SEED}}"
+BC_CHECKPOINT="${BC_CHECKPOINT:-$RUN_ROOT_DIR/$BC_RUN_ID/checkpoints/steps_${MAX_TRAIN_STEPS}_pytorch_model.pt}"
 
 export PYTHONPATH="$PROJECT_ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export WANDB_MODE="${WANDB_MODE:-disabled}"
+export NO_ALBUMENTATIONS_UPDATE="${NO_ALBUMENTATIONS_UPDATE:-1}"
+export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-16}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-16}"
+export CUDA_HOME="${CUDA_HOME:-/home/wy2025030152/.conda/envs/starVLA}"
+export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-/tmp/starvla_triton_cache}"
+mkdir -p "$TRITON_CACHE_DIR"
 
 EXPERIMENTS=(
   qwen_gr00t_bc_baseline            # No stage WM at all (framework=QwenGR00T). RQ1/RQ4 baseline.
@@ -64,11 +71,14 @@ if [[ "${1:-}" == "--list" || "${1:-}" == "" ]]; then
   echo; echo "Usage: bash $0 <experiment>"; exit 0
 fi
 EXP="$1"
+RUN_ID="${RUN_ID:-${EXP}_seed${SEED}}"
+LATENT_ARTIFACT_DIR="${LATENT_ARTIFACT_DIR:-paper/raw_diagnostics/latent_transitions}"
 
 # Common overrides applied to every run (resumable, fixed schedule, real annotations).
 COMMON=(
-  --run_id "$EXP"
+  --run_id "$RUN_ID"
   --run_root_dir "$RUN_ROOT_DIR"
+  --seed "$SEED"
   --trainer.is_resume true
   --trainer.max_train_steps "$MAX_TRAIN_STEPS"
   --trainer.save_interval "$SAVE_INTERVAL"
@@ -82,31 +92,47 @@ COMMON=(
 # turn it off so the world-model target is studied in isolation.
 case "$EXP" in
   qwen_gr00t_bc_baseline)
-    OV=( --framework.name QwenGR00T --framework.stage_flow_optimization.enabled false ) ;;
+    # The paper BC row is trained on LIBERO-Goal.  Do not initialize it from
+    # the published LIBERO-4in-1 checkpoint, which already solves this suite.
+    OV=( --framework.name QwenGR00T
+         --framework.stage_flow_optimization.enabled false
+         --trainer.pretrained_checkpoint null
+         --trainer.reload_modules null ) ;;
   stage_condition_only)
     OV=( --framework.stage_world_model.loss_weight 0.0
-         --framework.stage_world_model.stage_tracker_loss_weight 0.0
+         --framework.stage_world_model.dynamics_loss_weight 0.0
+         --framework.stage_world_model.stage_tracker_loss_weight 0.05
          --framework.stage_world_model.condition_mode stage_label
          --framework.stage_flow_optimization.enabled false ) ;;
   fixed_horizon_wm)
     OV=( --framework.stage_world_model.target_mode fixed_horizon
          --framework.stage_world_model.use_stage_condition false
          --framework.stage_world_model.loss_weight 0.1
+         --framework.stage_world_model.dynamics_loss_weight 0.0
          --framework.stage_world_model.stage_tracker_loss_weight 0.0
+         --framework.stage_world_model.latent_artifact_path "$LATENT_ARTIFACT_DIR/${RUN_ID}.csv"
+         --framework.stage_world_model.latent_artifact_interval 1000
+         --framework.stage_world_model.latent_artifact_max_rows 512
          --framework.stage_flow_optimization.enabled false
          --datasets.vla_data.fixed_horizon_target.horizon 8
          --datasets.vla_data.fixed_horizon_target.include_target_image true ) ;;
   stage_normalized_wm)
     OV=( --framework.stage_world_model.loss_weight 0.1
+         --framework.stage_world_model.dynamics_loss_weight 0.0
          --framework.stage_world_model.stage_tracker_loss_weight 0.05
+         --framework.stage_world_model.latent_artifact_path "$LATENT_ARTIFACT_DIR/${RUN_ID}.csv"
+         --framework.stage_world_model.latent_artifact_interval 1000
+         --framework.stage_world_model.latent_artifact_max_rows 512
          --framework.stage_flow_optimization.enabled false ) ;;
   uniform_stage_source)
     OV=( --framework.stage_world_model.loss_weight 0.1
+         --framework.stage_world_model.dynamics_loss_weight 0.0
          --framework.stage_world_model.stage_tracker_loss_weight 0.05
          --framework.stage_flow_optimization.enabled false
          --datasets.vla_data.stage_annotations.path "$UNIFORM_ANN" ) ;;
   coarse_phase_source)
     OV=( --framework.stage_world_model.loss_weight 0.1
+         --framework.stage_world_model.dynamics_loss_weight 0.0
          --framework.stage_world_model.stage_tracker_loss_weight 0.05
          --framework.stage_flow_optimization.enabled false
          --datasets.vla_data.stage_annotations.path "$COARSE_ANN" ) ;;
@@ -165,11 +191,25 @@ case "$EXP" in
     echo "[ERROR] unknown experiment: $EXP"; echo "Run with --list to see options."; exit 1 ;;
 esac
 
+# Every stage-aware comparison starts from the exact formal BC action head.
+# This is also the frozen v_ref source for SPF, matching the paper's training
+# protocol. The baseline itself is the only from-scratch action-head run.
+if [[ "$EXP" != "qwen_gr00t_bc_baseline" ]]; then
+  if [[ ! -s "$BC_CHECKPOINT" ]]; then
+    echo "[ERROR] formal BC checkpoint is missing: $BC_CHECKPOINT" >&2
+    echo "Train qwen_gr00t_bc_baseline first or set BC_CHECKPOINT explicitly." >&2
+    exit 1
+  fi
+  OV+=( --trainer.pretrained_checkpoint "$BC_CHECKPOINT"
+        --trainer.reload_modules action_model )
+fi
+
 echo "============================================================"
 echo " Experiment : $EXP"
 echo " Config     : $CONFIG"
-echo " Out        : $RUN_ROOT_DIR/$EXP"
+echo " Out        : $RUN_ROOT_DIR/$RUN_ID"
 echo " Steps      : $MAX_TRAIN_STEPS (ckpt every $SAVE_INTERVAL)"
+echo " Seed       : $SEED"
 echo "============================================================"
 set -x
 "$ACCELERATE_BIN" launch \

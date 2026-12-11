@@ -5,6 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -878,7 +879,11 @@ datasets:
         self.assertIn("stage_normalized_wm_full_spf", rendered)
         self.assertIn("--framework.stage_flow_optimization.enabled true", rendered)
         self.assertIn("PYTHONPATH=$PWD${PYTHONPATH:+:$PYTHONPATH}", rendered)
-        self.assertIn("--config_yaml examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml", rendered)
+        self.assertIn(
+            "--config_yaml examples/StageNormalizedVLA/train_files/"
+            "starvla_stage_gr00t_libero_qwen25_published_bc.yaml",
+            rendered,
+        )
 
         calvin_commands = module.render_commands(
             manifest_path,
@@ -986,6 +991,92 @@ datasets:
             )
             rows = analyzer_module.summarize_latent_quality(artifact)
             self.assertEqual({row["stage_name"] for row in rows}, {"approach", "grasp"})
+
+    def test_stage_goal_similarity_uses_only_matching_task_stage_pairs(self):
+        script_path = (
+            Path(__file__).resolve().parents[1]
+            / "examples"
+            / "StageNormalizedVLA"
+            / "experiments"
+            / "analyze_stage_goal_similarity.py"
+        )
+        spec = importlib.util.spec_from_file_location("_stage_goal_similarity_test", script_path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            artifact = Path(tmpdir) / "records.npz"
+            np.savez(
+                artifact,
+                predicted_goal=np.asarray([[1, 0], [0.9, 0.1], [0, 1], [0.1, 0.9]], dtype=float),
+                action_chunk=np.asarray([[0, 0], [0.1, 0], [1, 1], [0.9, 1]], dtype=float),
+                true_stage_end=np.asarray([[1, 0], [1, 0], [0, 1], [0, 1]], dtype=float),
+                task=np.asarray(["task-a", "task-a", "task-b", "task-b"]),
+                stage=np.asarray(["grasp", "grasp", "release", "release"]),
+            )
+            rows, summary = module.analyze(artifact, max_pairs=100, seed=4)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(summary["candidate_pairs"], 2)
+            self.assertTrue(all(row["task"] in {"task-a", "task-b"} for row in rows))
+            self.assertTrue(all(row["left_index"] // 2 == row["right_index"] // 2 for row in rows))
+
+            rollout = Path(tmpdir) / "rollout.jsonl"
+            rollout.write_text(
+                json.dumps(
+                    {
+                        "event": "stage_prediction",
+                        "task_id": 0,
+                        "predicted_stage_goal": [1.0, 0.0],
+                        "subsequent_action_chunk": [[0.0, 0.0]],
+                    }
+                )
+                + "\n"
+            )
+            with self.assertRaisesRegex(ValueError, "aligned rollout oracle fields"):
+                module.analyze(rollout)
+
+    def test_flow_stability_curve_requires_complete_deterministic_grid(self):
+        script_path = (
+            Path(__file__).resolve().parents[1]
+            / "examples"
+            / "StageNormalizedVLA"
+            / "experiments"
+            / "build_flow_stability_curve.py"
+        )
+        spec = importlib.util.spec_from_file_location("_flow_stability_curve_test", script_path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            artifact = Path(tmpdir) / "episodes.jsonl"
+            records = []
+            seed = 42
+            for task in range(10):
+                episode_seed = seed * 1_000_000 + task * 10_000
+                records.append(
+                    {
+                        "event": "episode_result",
+                        "seed": seed,
+                        "task_id": task,
+                        "episode_index": 0,
+                        "success": task % 2 == 0,
+                        "episode_inference_seed_base": episode_seed,
+                        "simulator_episode_seed": episode_seed,
+                        "use_ddim": True,
+                        "num_ddim_steps": 10,
+                        "action_ensemble": False,
+                        "action_ensemble_horizon": 3,
+                        "max_policy_steps": 300,
+                        "stabilization_steps": 10,
+                    }
+                )
+            artifact.write_text("".join(json.dumps(record) + "\n" for record in records))
+            row = module.summarize(
+                artifact, method="full", seed=seed, step=20000, max_step=100000, trials=1
+            )
+            self.assertEqual(row["success_rate"], "0.500000")
+            self.assertEqual(row["training_progress"], "0.200000")
 
     def test_annotation_quality_analysis_writes_summary(self):
         script_path = (
@@ -1293,6 +1384,24 @@ datasets:
             self.assertEqual(row["trajectories"], 1)
             self.assertEqual(row["agreement_with_oracle"], "0.750000")
             self.assertIn("predicted_stage_tracker", out.read_text())
+
+            rollout.write_text(
+                '{"trajectory_id": "task_0_episode_0", "step": 0, '
+                '"predicted_stage_id": 0}\n'
+            )
+            with self.assertRaisesRegex(ValueError, "No rollout steps aligned"):
+                module.summarize_stage_tracker_rollout(
+                    rollout_path=rollout,
+                    oracle_path=oracle,
+                    dataset="demo",
+                )
+
+class TrainingSeedOrderTest(unittest.TestCase):
+    def test_seed_is_set_before_random_framework_construction(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "starVLA/training/train_starvla.py").read_text()
+        main_source = source[source.index("def main(cfg)") : source.index('if __name__ == "__main__"')]
+        self.assertLess(main_source.index("set_seed(seed)"), main_source.index("build_framework(cfg)"))
 
 
 if __name__ == "__main__":

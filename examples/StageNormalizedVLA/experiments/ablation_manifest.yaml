@@ -1,35 +1,43 @@
 experiment_group: stage_normalized_vla
-base_config: examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero.yaml
+base_config: examples/StageNormalizedVLA/train_files/starvla_stage_gr00t_libero_qwen25_published_bc.yaml
 train_entry: starVLA/training/train_starvla.py
 
 shared_requirements:
-  same_backbone: Qwen3-VL-4B-Instruct
+  same_backbone: Qwen2.5-VL-3B-Instruct
   same_action_horizon: 8
   stage_annotation_file: meta/stage_annotations.jsonl
   report_seed: true
   report_eval_episodes: true
   report_confidence_interval: true
   full_spf_requires_bc_checkpoint: true
+  stage_methods_initialize_from_formal_bc: true
 
 experiments:
   - name: qwen_gr00t_bc_baseline
     purpose: No stage world model; standard GR00T flow imitation baseline.
     overrides:
       framework.name: QwenGR00T
+      framework.stage_flow_optimization.enabled: false
+      trainer.pretrained_checkpoint: null
+      trainer.reload_modules: null
     expected_metrics:
       - action_dit_loss
 
-  - name: stage_condition_only_no_target_loss
-    purpose: Tests action-side semantic stage-label conditioning without a latent prediction target.
+  - name: stage_condition_only
+    purpose: Tests action-side semantic stage-label conditioning with the online stage tracker, but without a latent world-model target.
     overrides:
       framework.stage_world_model.loss_weight: 0.0
-      framework.stage_world_model.stage_tracker_loss_weight: 0.0
+      framework.stage_world_model.dynamics_loss_weight: 0.0
+      framework.stage_world_model.stage_tracker_loss_weight: 0.05
       framework.stage_world_model.condition_mode: stage_label
       framework.stage_flow_optimization.enabled: false
+      trainer.pretrained_checkpoint: ${BC_CHECKPOINT}
+      trainer.reload_modules: action_model
       datasets.vla_data.stage_annotations.path: meta/stage_annotations.jsonl
     expected_metrics:
       - raw_action_loss
       - stage_id_mean
+      - stage_tracker_loss
 
   - name: fixed_horizon_wm
     purpose: Legacy fixed-H without stage cues. Use train_paper.py fixed for the matched target-only comparison.
@@ -37,10 +45,13 @@ experiments:
       framework.stage_world_model.target_mode: fixed_horizon
       framework.stage_world_model.use_stage_condition: false
       framework.stage_world_model.loss_weight: 0.1
+      framework.stage_world_model.dynamics_loss_weight: 0.0
       framework.stage_world_model.stage_tracker_loss_weight: 0.0
       framework.stage_flow_optimization.enabled: false
       datasets.vla_data.fixed_horizon_target.horizon: 8
       datasets.vla_data.fixed_horizon_target.include_target_image: true
+      trainer.pretrained_checkpoint: ${BC_CHECKPOINT}
+      trainer.reload_modules: action_model
     expected_metrics:
       - raw_action_loss
       - stage_weighted_flow_loss
@@ -51,9 +62,12 @@ experiments:
     purpose: Main target ablation; stage-completion transition loss without SPF.
     overrides:
       framework.stage_world_model.loss_weight: 0.1
+      framework.stage_world_model.dynamics_loss_weight: 0.0
       framework.stage_world_model.stage_tracker_loss_weight: 0.05
       framework.stage_flow_optimization.enabled: false
       datasets.vla_data.stage_annotations.path: meta/stage_annotations.jsonl
+      trainer.pretrained_checkpoint: ${BC_CHECKPOINT}
+      trainer.reload_modules: action_model
     expected_metrics:
       - raw_action_loss
       - stage_loss
@@ -64,9 +78,12 @@ experiments:
     setup_note: Generate meta/stage_annotations_uniform.jsonl with stage_annotations.py --source uniform.
     overrides:
       framework.stage_world_model.loss_weight: 0.1
+      framework.stage_world_model.dynamics_loss_weight: 0.0
       framework.stage_world_model.stage_tracker_loss_weight: 0.05
       framework.stage_flow_optimization.enabled: false
       datasets.vla_data.stage_annotations.path: meta/stage_annotations_uniform.jsonl
+      trainer.pretrained_checkpoint: ${BC_CHECKPOINT}
+      trainer.reload_modules: action_model
     expected_metrics:
       - raw_action_loss
       - stage_loss
@@ -77,9 +94,12 @@ experiments:
     setup_note: Generate meta/stage_annotations_coarse.jsonl with stage_annotations.py --source coarse.
     overrides:
       framework.stage_world_model.loss_weight: 0.1
+      framework.stage_world_model.dynamics_loss_weight: 0.0
       framework.stage_world_model.stage_tracker_loss_weight: 0.05
       framework.stage_flow_optimization.enabled: false
       datasets.vla_data.stage_annotations.path: meta/stage_annotations_coarse.jsonl
+      trainer.pretrained_checkpoint: ${BC_CHECKPOINT}
+      trainer.reload_modules: action_model
     expected_metrics:
       - raw_action_loss
       - stage_loss

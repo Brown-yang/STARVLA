@@ -11,6 +11,7 @@ action-side cross-attention context.
 
 import copy
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 
 import numpy as np
@@ -67,6 +68,11 @@ class QwenStageGR00TDefaultConfig(QwenGR00TDefaultConfig):
             "fixed_horizon_image_key": "fixed_horizon_image",
             "latent_artifact_path": None,
             "latent_artifact_vector": "target_delta",
+            # Diagnostic exports are deliberately sparse and bounded.  Writing
+            # every batch for a 100k-step run creates an unnecessarily large
+            # artifact and over-represents adjacent optimizer steps.
+            "latent_artifact_interval": 1000,
+            "latent_artifact_max_rows": 512,
         }
     )
     stage_flow_optimization: dict = field(
@@ -123,6 +129,7 @@ class Qwen_Stage_GR00T(baseframework):
         )
         self.stage_flow_cfg = self.config.framework.stage_flow_optimization
         self.training_step = 0
+        self._latent_artifact_rows = None
         if self.stage_flow_cfg.get("enabled", False):
             target_cfg = self.config.datasets.vla_data.get("fixed_horizon_target", {})
             dynamics_horizon = int(target_cfg.get("horizon", self.action_horizon))
@@ -335,15 +342,39 @@ class Qwen_Stage_GR00T(baseframework):
         if dist.is_initialized() and dist.get_rank() != 0:
             return
 
+        interval = int(swm_cfg.get("latent_artifact_interval", 1000))
+        max_rows = int(swm_cfg.get("latent_artifact_max_rows", 512))
+        if interval <= 0:
+            raise ValueError("latent_artifact_interval must be positive")
+        if max_rows <= 0 or self.training_step % interval != 0:
+            return
+
+        # Count an existing artifact on first use so resumed jobs retain the
+        # same hard cap instead of appending another full sample.
+        if self._latent_artifact_rows is None:
+            artifact_path = Path(output_path)
+            if artifact_path.exists():
+                with artifact_path.open("r", errors="ignore") as artifact_file:
+                    self._latent_artifact_rows = max(sum(1 for _ in artifact_file) - 1, 0)
+            else:
+                self._latent_artifact_rows = 0
+        remaining = max_rows - self._latent_artifact_rows
+        if remaining <= 0:
+            return
+
         vector_name = swm_cfg.get("latent_artifact_vector", "target_delta")
         vectors = getattr(stage_output, vector_name, None)
         if vectors is None:
             return
+        vectors = vectors[:remaining]
+        selected_examples = examples[: vectors.shape[0]]
 
         append_latent_transition_rows(
             output_path=output_path,
             vectors=vectors,
-            stage_names=self._stage_names_from_examples(examples, stage_output.stage_ids),
+            stage_names=self._stage_names_from_examples(
+                selected_examples, stage_output.stage_ids[: vectors.shape[0]]
+            ),
             experiment=getattr(self.config, "run_id", ""),
             seed=getattr(self.config, "seed", ""),
             checkpoint=getattr(self.config.trainer, "pretrained_checkpoint", "")
@@ -352,6 +383,7 @@ class Qwen_Stage_GR00T(baseframework):
             config=getattr(self.config, "config_yaml", ""),
             target_type=self.stage_target_mode,
         )
+        self._latent_artifact_rows += int(vectors.shape[0])
 
     def _append_stage_tokens(
         self,

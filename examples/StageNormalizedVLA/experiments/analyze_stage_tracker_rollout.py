@@ -123,7 +123,13 @@ def summarize_stage_tracker_rollout(
         previous_key = segment_key[0]
         previous_label = segment_key[1]
 
-    agreement = matched / total if total else 0.0
+    if total == 0:
+        raise ValueError(
+            "No rollout steps aligned with the supplied oracle annotations. "
+            "Simulator episode IDs cannot be compared with training-demonstration "
+            "IDs unless an explicit correspondence or simulator-side oracle is provided."
+        )
+    agreement = matched / total
     return {
         "annotation_source": annotation_source,
         "dataset": dataset,

@@ -1,0 +1,65 @@
+{
+  "source": "snow_paper.pdf Table 2 and Table 3",
+  "units": {
+    "success_rate": "percent",
+    "stage_error": "paper-defined unit; formula not supplied"
+  },
+  "methods": {
+    "qwen_gr00t_bc_baseline": {
+      "avg_sr": 55.1,
+      "avg_sr_plus_minus": 2.4,
+      "multi_stage_sr": 43.6,
+      "multi_stage_sr_plus_minus": 3.1,
+      "stage_error": 0.42,
+      "stage_error_plus_minus": 0.03
+    },
+    "stage_condition_only": {
+      "avg_sr": 58.3,
+      "avg_sr_plus_minus": 2.2,
+      "multi_stage_sr": 47.8,
+      "multi_stage_sr_plus_minus": 2.9,
+      "stage_error": 0.38,
+      "stage_error_plus_minus": 0.03
+    },
+    "fixed_horizon_wm": {
+      "avg_sr": 60.7,
+      "avg_sr_plus_minus": 2.0,
+      "multi_stage_sr": 50.4,
+      "multi_stage_sr_plus_minus": 2.8,
+      "stage_error": 0.35,
+      "stage_error_plus_minus": 0.02
+    },
+    "stage_normalized_wm": {
+      "avg_sr": 68.3,
+      "avg_sr_plus_minus": 1.8,
+      "multi_stage_sr": 61.5,
+      "multi_stage_sr_plus_minus": 2.5,
+      "stage_error": 0.25,
+      "stage_error_plus_minus": 0.02
+    },
+    "stage_normalized_wm_full_spf": {
+      "avg_sr": 75.8,
+      "avg_sr_plus_minus": 1.6,
+      "multi_stage_sr": 70.9,
+      "multi_stage_sr_plus_minus": 2.2,
+      "stage_error": 0.18,
+      "stage_error_plus_minus": 0.01
+    },
+    "uniform_stage_source": {"avg_sr": 62.4},
+    "coarse_phase_source": {"avg_sr": 65.1},
+    "stage_flow_without_proximal": {"avg_sr": 71.6}
+  },
+  "real_robot": {
+    "trials_per_task": 10,
+    "tasks": {
+      "pick_and_place": {"successes": 8, "trials": 10, "avg_completed_stages": 5.6},
+      "object_to_container": {"successes": 7, "trials": 10, "avg_completed_stages": 5.2}
+    },
+    "overall": {"success_rate": 75.0, "avg_completed_stages": 5.4}
+  },
+  "fidelity_notes": [
+    "The PDF does not enumerate its multi-stage task subset.",
+    "The PDF does not define the stage-error formula or provide rollout oracle stages.",
+    "The PDF does not clarify whether three seeds means independent training seeds or rollout seeds; this reproduction uses three independent training seeds."
+  ]
+}
