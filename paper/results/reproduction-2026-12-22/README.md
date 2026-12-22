@@ -1,5 +1,7 @@
 # 2026-12-22 复现实验结果
 
+[论文用实测关键帧、阶段预测与 LaTeX 插图](figures/README.md)
+
 本页报告训练代码 `96a101a` 在单张 A100 80 GB 上产生的阶段性结果。[实验清单](../../../examples/StageNormalizedVLA/PAPER_REPRODUCTION_PROGRESS.md) · [复现脚本](../../../examples/StageNormalizedVLA/scripts/paper_reproduction/)
 
 ## E2 · LIBERO 配对闭环测试

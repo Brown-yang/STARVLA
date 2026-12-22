@@ -1,0 +1,15 @@
+% Copy this file and libero_goal.pdf into figures/rollouts/.
+% Include once with \input{figures/rollouts/libero_goal.tex}.
+\begin{figure*}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/rollouts/libero_goal.pdf}
+  \caption{Opening the middle drawer in LIBERO-Goal. Fixed-H ($H=4$) and the
+  semantic endpoint policy start from identical states within each pair
+  (training seed 42, evaluation seed 7, 15{,}000 training steps).
+  The endpoint policy alone succeeds in A, and Fixed-H alone succeeds in B.
+  The first four columns show common action steps. Final observations use
+  each episode's own terminal step. Colored marks show online stage predictions
+  at inference steps and black ticks mark episode ends. Examples were selected
+  to illustrate both directions of disagreement.}
+  \label{fig:libero-goal-matched}
+\end{figure*}

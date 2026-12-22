@@ -1,0 +1,21 @@
+% Copy this file and libero_long.pdf into figures/rollouts/.
+% Replace the existing fig:libero-stage-rollouts block and its introductory paragraph.
+% Include once with \input{figures/rollouts/libero_long.tex}.
+Figure~\ref{fig:libero-stage-rollouts} compares two matched LIBERO-Long resets.
+At step 120 in A, the endpoint policy has carried a can to the basket while the
+fixed-horizon gripper remains near the objects on the right. In B, the fixed-horizon
+policy succeeds and the endpoint policy fails. The tracker continues to predict
+grasp for much of the failed endpoint rollout. These predictions alone do not
+establish when a prerequisite first failed.
+\begin{figure*}[tbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/rollouts/libero_long.pdf}
+  \caption{Matched LIBERO-Long rollouts for placing the alphabet soup and tomato
+  sauce in the basket. Fixed-H ($H=8$) and the semantic endpoint policy share
+  each initial state (training seed 42, evaluation seed 7, 15{,}000 training steps).
+  A and B show opposite outcomes selected for illustration. The first four
+  columns align by action step. The last column shows each policy's own final
+  observation. Colored marks are online tracker predictions at inference steps.
+  The black tick ends each episode. Independent stage annotations are pending.}
+  \label{fig:libero-stage-rollouts}
+\end{figure*}
