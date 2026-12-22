@@ -1,0 +1,21 @@
+train_seed,horizon,benchmark,suite,task,pairs,fixed_successes,endpoint_successes,endpoint_only,fixed_only,delta_pp
+42,4,libero,libero_goal,open the middle drawer of the cabinet,40,25,23,6,8,-5.0
+42,4,libero,libero_goal,open the top drawer and put the bowl inside,40,17,5,2,14,-30.0
+42,4,libero,libero_goal,push the plate to the front of the stove,40,13,16,9,6,7.5
+42,4,libero,libero_goal,put the bowl on the plate,40,28,18,4,14,-25.0
+42,4,libero,libero_goal,put the bowl on the stove,40,34,36,5,3,5.0
+42,4,libero,libero_goal,put the bowl on top of the cabinet,40,30,35,8,3,12.5
+42,4,libero,libero_goal,put the cream cheese in the bowl,40,8,12,8,4,10.0
+42,4,libero,libero_goal,put the wine bottle on the rack,40,6,7,4,3,2.5
+42,4,libero,libero_goal,put the wine bottle on top of the cabinet,40,27,32,11,6,12.5
+42,4,libero,libero_goal,turn on the stove,40,37,38,3,2,2.5
+43,4,libero,libero_goal,open the middle drawer of the cabinet,40,20,23,8,5,7.5
+43,4,libero,libero_goal,open the top drawer and put the bowl inside,40,10,19,12,3,22.5
+43,4,libero,libero_goal,push the plate to the front of the stove,40,8,11,11,8,7.5
+43,4,libero,libero_goal,put the bowl on the plate,40,28,21,4,11,-17.5
+43,4,libero,libero_goal,put the bowl on the stove,40,31,28,7,10,-7.5
+43,4,libero,libero_goal,put the bowl on top of the cabinet,40,33,35,5,3,5.0
+43,4,libero,libero_goal,put the cream cheese in the bowl,40,5,5,3,3,0.0
+43,4,libero,libero_goal,put the wine bottle on the rack,40,9,11,7,5,5.0
+43,4,libero,libero_goal,put the wine bottle on top of the cabinet,40,30,25,5,10,-12.5
+43,4,libero,libero_goal,turn on the stove,40,34,38,6,2,10.0

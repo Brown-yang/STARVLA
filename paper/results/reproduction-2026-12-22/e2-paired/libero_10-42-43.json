@@ -1,0 +1,43 @@
+{
+  "suite": "libero_10",
+  "training_seeds": [
+    42,
+    43
+  ],
+  "validation": {
+    "42": {
+      "validation_successes": {
+        "4": 10,
+        "8": 18,
+        "16": 12,
+        "32": 11
+      },
+      "best_h": 8
+    },
+    "43": {
+      "validation_successes": {
+        "4": 15,
+        "8": 12,
+        "16": 14,
+        "32": 13
+      },
+      "best_h": 4
+    }
+  },
+  "paired_trials": 800,
+  "fixed_successes": 87,
+  "endpoint_successes": 92,
+  "fixed_only": 67,
+  "endpoint_only": 72,
+  "fixed_pct": 10.875,
+  "endpoint_pct": 11.5,
+  "delta_pp": 0.625,
+  "ci95_pp": [
+    -3.0,
+    4.25
+  ],
+  "bootstrap_samples": 20000,
+  "bootstrap_seed": 20261221,
+  "method": "Equal task weights. Resample training seeds, then paired reset IDs within task shared across sampled seeds. Percentile CI.",
+  "provisional": true
+}

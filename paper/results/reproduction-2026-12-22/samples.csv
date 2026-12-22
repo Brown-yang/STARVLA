@@ -1,0 +1,9 @@
+suite,train_seed,horizon,task_id,task,eval_seed,reset,initial_state_sha256,fixed_success,endpoint_success,fixed_video,endpoint_video
+libero_10,42,8,0,put both the alphabet soup and the tomato sauce in the basket,7,10,f3f14a7829a2265990d40f5a6212c297fb802727b98a8e1a66fcb16c757f5143,0,0,1921,121
+libero_10,42,8,0,put both the alphabet soup and the tomato sauce in the basket,7,31,ddf7ab5d007fad164a51292976ff50ab6f95448d50446e1a3db30618fb1a48f0,0,1,1942,142
+libero_10,42,8,0,put both the alphabet soup and the tomato sauce in the basket,7,47,cc8f8cb4e9756115e3a08d979ca26a841bcb758d4e9eaf1cf85e3f7ca3d22a05,1,0,1958,158
+libero_10,42,8,2,turn on the stove and put the moka pot on it,7,12,8df0a87a2f79cb89dedc7095b129cb777731a9784103b26a14553765f2641721,1,1,2163,363
+libero_goal,42,4,0,open the middle drawer of the cabinet,7,13,e5b97fdef12134f93f883a9e933d7ad5d4b0033d6d2069a8cc715ca8b7c8aa0e,0,0,3504,2404
+libero_goal,42,4,0,open the middle drawer of the cabinet,7,22,691b53cb88c123c0fdeed583be88c2371bb7aa077b2605113ce0538c96bd95d4,0,1,3513,2413
+libero_goal,42,4,0,open the middle drawer of the cabinet,7,12,8e8a413d65696626b374c7d5d08d26e7517d462cecf98529ac5aa49edff0b0b9,1,0,3503,2403
+libero_goal,42,4,0,open the middle drawer of the cabinet,7,10,358f09a6861cce71b38fe5c338f6325a1c86b3e6fc334644a6d4c1b2d7b3469b,1,1,3501,2401

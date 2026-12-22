@@ -1,8 +1,19 @@
 # Beyond Fixed Horizons 实验复现清单
 
-**2026-12-11 快照。** 实验使用 `96a101a` 和单张 A100 80 GB，服务器进展记录在 [`838ea02`](https://github.com/Brown-yang/STARVLA/blob/838ea02bf491706a9380e1c6cda1f14b38a74056/examples/StageNormalizedVLA/PAPER_REPRODUCTION_PROGRESS.md)。当前最接近完成的期刊对照是 LIBERO-Long 的 Fixed-H 与语义阶段终点。正式闭环成功率、配对统计和本轮论文图仍待产出。数据、权重、训练日志及检查点保存在服务器的 `playground/`。[服务器复现指南](PAPER_REPRODUCTION.md)
+## 2026-12-22 进展
 
-## 已完成与当前进度
+[实验结果、配对统计和对照图](../../paper/results/reproduction-2026-12-22/) · [录像索引](../../paper/results/reproduction-2026-12-22/videos.csv) · [复现脚本](scripts/paper_reproduction/)
+
+- 已保存 43 组 15,000 步最终权重。标注统计覆盖 Long 379 条、Goal 428 条及 RLBench 150 条示范。
+- 已核验种子 42、43 的 1,600 对 LIBERO 测试。语义终点在 Long、Goal 各多成功 5 次，两项差值的 95% 区间都包含零。
+- RLBench 两个种子各有 39/40 对初态指纹不一致，原结果未计入主表。已改为每回合重启环境，待正式复测。
+- 种子 44 已启动独立的 5,000 步队列。各预算分开报告。下方保留原始执行顺序和 E1–E7 验收要求，完整验收仍待完成。
+
+## 2026-12-11 历史快照
+
+实验使用 `96a101a` 和单张 A100 80 GB，服务器进展记录在 [`838ea02`](https://github.com/Brown-yang/STARVLA/blob/838ea02bf491706a9380e1c6cda1f14b38a74056/examples/StageNormalizedVLA/PAPER_REPRODUCTION_PROGRESS.md)。当前最接近完成的期刊对照是 LIBERO-Long 的 Fixed-H 与语义阶段终点。正式闭环成功率、配对统计和本轮论文图仍待产出。数据、权重、训练日志及检查点保存在服务器的 `playground/`。[服务器复现指南](PAPER_REPRODUCTION.md)
+
+### 截至 12 月 11 日的状态
 
 | 数据集 | 已有证据 | 尚待完成 |
 | --- | --- | --- |
@@ -12,7 +23,7 @@
 
 Long 和三套 RLBench 数据合计 18.41 GB；1,307 个文件通过大小校验，1,293 个 LFS 文件通过 SHA-256 校验。
 
-## 下一轮服务器执行顺序
+### 原定服务器执行顺序
 
 - [ ] **补齐 Long 标注。** 按唯一轨迹 ID 对照 379 条示范，转换为 `meta/stage_annotations.jsonl`；检查缺失轨迹、区间重叠和端点越界，记录各阶段数量及共同采样条件下的可用帧数。
 - [ ] **先验证一对可评测的策略。** 用已有 seed 42 两步 BC 检查点，在 `train_paper.py` 中分别运行 `fixed --horizon 8` 和 `endpoint` 各 2 步。检查两者 checkpoint 均能加载，并在同一任务、同一 reset 上得到逐回合记录与可解码 MP4。两步检查点仅用于这一步。

@@ -1,0 +1,3 @@
+suite,seed,resets,initial_rgb_mismatches,included_in_e2
+rlbench_contact_rich,42,40,39,False
+rlbench_contact_rich,43,40,39,False

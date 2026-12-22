@@ -71,8 +71,11 @@ def evaluation(tmp_path, reward=1, terminal=True):
 def test_evaluation_resume_video_and_comparison(tmp_path):
     args, env, task, policy = evaluation(tmp_path)
     classes = {"stack_blocks": object}
-    rl.evaluate(args, env, policy, classes, ArithmeticError)
-    rl.evaluate(args, env, policy, classes, ArithmeticError)
+    factory = Mock(return_value=env)
+    rl.evaluate(args, factory, policy, classes, ArithmeticError)
+    rl.evaluate(args, factory, policy, classes, ArithmeticError)
+    factory.assert_called_once_with(args.resolution)
+    env.shutdown.assert_called_once()
     task.reset.assert_called_once()
     task.set_variation.assert_called_once_with(1)
     assert list(task.step.call_args.args[0]) == [0, 0, 0, 0, 0, 0, 1, 1]
@@ -89,7 +92,7 @@ def test_evaluation_resume_video_and_comparison(tmp_path):
         list(compare.paired_rows(fixed, {}))
     policy.client.get_server_metadata.return_value = {"ckpt_path": "different.pt"}
     with pytest.raises(ValueError, match="Different checkpoint"):
-        rl.evaluate(args, env, policy, classes, ArithmeticError)
+        rl.evaluate(args, factory, policy, classes, ArithmeticError)
 
 
 @pytest.mark.parametrize("done,reason,steps", [(True, "terminated", 1), (False, "timeout", 2)])
@@ -107,3 +110,17 @@ def test_stop_reason_uses_sparse_success(tmp_path, done, reason, steps):
         rl.absolute_action(np.zeros(7))
     with pytest.raises(ValueError, match="quaternion"):
         rl.absolute_action(np.zeros(8))
+
+
+def test_each_reset_has_its_own_environment(tmp_path):
+    args, first, _, policy = evaluation(tmp_path)
+    _, second, _, _ = evaluation(tmp_path)
+    args.episodes = 2
+    args.videos = False
+    factory = Mock(side_effect=[first, second])
+    rl.evaluate(args, factory, policy, {"stack_blocks": object}, ArithmeticError)
+    for env in (first, second):
+        env.launch.assert_called_once()
+        env.shutdown.assert_called_once()
+        env.get_task.return_value.reset.assert_called_once()
+    assert len(compare.load_episodes(tmp_path)) == 2

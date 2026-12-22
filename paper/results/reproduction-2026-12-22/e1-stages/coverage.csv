@@ -1,0 +1,6 @@
+dataset,trajectories,frames,annotated_frames,eligible_frames,eligible_pct
+libero_10_no_noops_1.0.0_lerobot,379,101469,101469,89341,88.0476
+libero_goal_no_noops_1.0.0_lerobot,428,52042,52042,38346,73.6828
+rlbench_plug_charger_in_power_supply,50,9738,9738,8138,83.5695
+rlbench_stack_blocks,50,16686,16686,15086,90.4111
+rlbench_pick_and_lift,50,7082,7082,5482,77.4075

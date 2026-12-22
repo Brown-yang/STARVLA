@@ -108,53 +108,59 @@ def write_json(path, payload):
     temp.replace(path)
 
 
-def evaluate(args, env, policy, task_classes, invalid_action_error):
+def evaluate(args, env_factory, policy, task_classes, invalid_action_error):
     import imageio.v2 as imageio
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     settings = {"checkpoint": policy.client.get_server_metadata()["ckpt_path"], "seed": args.seed,
                 "max_steps": args.max_steps, "resolution": args.resolution, "videos": args.videos,
                 "renderer": "opengl3",
-                "protocol_version": 1, "controller": "absolute_world_pose_ik", "notes": "front and wrist RGB"}
+                "protocol_version": 2, "reset_mode": "fresh_environment",
+                "controller": "absolute_world_pose_ik", "notes": "front and wrist RGB"}
     with (out / ".eval.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         manifest = out / "evaluation.json"
         if manifest.exists() and json.loads(manifest.read_text()) != settings:
             raise ValueError(f"Different checkpoint or protocol in {out}; choose another --output")
         write_json(manifest, settings)
-        env.launch()
-        try:
-            summaries = []
-            for name in args.tasks:
-                task = env.get_task(task_classes[name])
-                rows = []
-                for index in range(args.start_episode, args.start_episode + args.episodes):
-                    stem = f"{name}_{index:04d}"
-                    record = out / (stem + ".json")
-                    video = out / (stem + ".mp4")
-                    if record.exists() and (not args.videos or video.is_file()):
-                        rows.append(json.loads(record.read_text()))
-                        continue
-                    temp_video = out / (stem + ".partial.mp4")
+        summaries = []
+        for name in args.tasks:
+            rows = []
+            for index in range(args.start_episode, args.start_episode + args.episodes):
+                stem = f"{name}_{index:04d}"
+                record = out / (stem + ".json")
+                video = out / (stem + ".mp4")
+                if record.exists() and (not args.videos or video.is_file()):
+                    rows.append(json.loads(record.read_text()))
+                    continue
+                temp_video = out / (stem + ".partial.mp4")
+                # Simulator history can change the next reset even with identical RNG seeds.
+                seed = episode_seed(args.seed, name, index)
+                random.seed(seed)
+                np.random.seed(seed)
+                env = env_factory(args.resolution)
+                env.launch()
+                try:
+                    task = env.get_task(task_classes[name])
                     writer = imageio.get_writer(temp_video, fps=10, macro_block_size=1) if args.videos else None
                     try:
                         row = rollout(task, policy, name, index, args, writer, invalid_action_error)
                     finally:
                         if writer is not None:
                             writer.close()
-                    if args.videos:
-                        temp_video.replace(video)
-                    row.update(checkpoint=settings["checkpoint"], video=video.name if args.videos else None)
-                    write_json(record, row)
-                    rows.append(row)
-                    print(f"{name} reset {index}: {row['stop_reason']}", flush=True)
-                successes = sum(row["success"] for row in rows)
-                summaries.append(dict(event="task_summary", benchmark="rlbench", task=name,
-                                      checkpoint=settings["checkpoint"], seed=args.seed, successes=successes,
-                                      eval_episodes=len(rows), success_rate=successes / len(rows)))
-            write_json(out / "task_results.json", summaries)
-        finally:
-            env.shutdown()
+                finally:
+                    env.shutdown()
+                if args.videos:
+                    temp_video.replace(video)
+                row.update(checkpoint=settings["checkpoint"], video=video.name if args.videos else None)
+                write_json(record, row)
+                rows.append(row)
+                print(f"{name} reset {index}: {row['stop_reason']}", flush=True)
+            successes = sum(row["success"] for row in rows)
+            summaries.append(dict(event="task_summary", benchmark="rlbench", task=name,
+                                  checkpoint=settings["checkpoint"], seed=args.seed, successes=successes,
+                                  eval_episodes=len(rows), success_rate=successes / len(rows)))
+        write_json(out / "task_results.json", summaries)
 
 
 def main():
@@ -181,7 +187,7 @@ def main():
     try:
         if policy.client.get_server_metadata().get("action_keys") != ["action.position", "action.rotation", "action.gripper"]:
             raise ValueError("Serve the RLBench checkpoint trained with the absolute Panda EE data registry")
-        evaluate(args, make_env(args.resolution), policy, classes, InvalidActionError)
+        evaluate(args, make_env, policy, classes, InvalidActionError)
     finally:
         policy.client.close()
 
