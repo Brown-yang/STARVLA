@@ -13,7 +13,7 @@ from examples.StageNormalizedVLA.experiments import train_paper as train
 from starVLA.dataloader.stage_annotations import StageAnnotationIndex
 
 
-@pytest.mark.parametrize("suite,dim", [("libero_goal", 7), ("libero_10", 7), ("rlbench_contact_rich", 8)])
+@pytest.mark.parametrize("suite,dim", [("libero_goal", 7), ("libero_10", 7), ("libero_spatial", 7), ("libero_object", 7), ("rlbench_contact_rich", 8)])
 def test_paired_effective_configs(suite, dim):
     def effective(variant, *flags):
         args = train.parser().parse_args([suite, variant, "--bc-checkpoint", "same.pt", *flags])
@@ -21,6 +21,7 @@ def test_paired_effective_configs(suite, dim):
         return OmegaConf.merge(OmegaConf.load(base), OmegaConf.from_dotlist(
             [f"{k}={json.dumps(v)}" for k, v in opts.items()]))
     end = effective("endpoint")
+    assert end.datasets.vla_data.data_mix == suite
     for h in train.HORIZONS:
         fixed = effective("fixed", "--horizon", str(h))
         assert fixed.framework.stage_world_model.target_mode == "fixed_horizon"

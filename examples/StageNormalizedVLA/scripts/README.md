@@ -1,6 +1,6 @@
 # Stage-Normalized VLA — Reproduction Scripts & Progress
 
-[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](../PAPER_REPRODUCTION.md)
+[期刊复现指南（LIBERO-Spatial、Object、Goal、Long 和 RLBench）](../PAPER_REPRODUCTION.md)
 
 Materialized, runnable bash pipeline for reproducing the final `snow_paper.pdf`
 LIBERO-Goal experiments, with `current_idea_stage_normalized_vla.md` retained as

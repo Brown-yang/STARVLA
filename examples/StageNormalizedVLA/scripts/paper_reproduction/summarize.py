@@ -1,4 +1,5 @@
-"""Summarize a single training budget and seed after strict rollout pairing."""
+"""Summarize a single training budget after strict rollout pairing."""
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -46,7 +47,27 @@ def calculate(root, suite, seed, h, runs):
     return result,rows
 
 def main():
-    for suite in ('libero_10','libero_goal','rlbench_contact_rich'):
+    from examples.StageNormalizedVLA.experiments.train_paper import EXTRA_LIBERO
+    from examples.StageNormalizedVLA.scripts.paper_reproduction import libero_extra
+    original = ('libero_10', 'libero_goal', 'rlbench_contact_rich')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--suite', choices=(*original, *EXTRA_LIBERO))
+    parser.add_argument('--steps', type=int, choices=(5000, 15000), default=5000)
+    args = parser.parse_args()
+    if args.steps == 15000 and args.suite in original:
+        parser.error('Use e2_libero.py for the original 15k cohorts')
+    for suite in EXTRA_LIBERO:
+        if args.suite == suite:
+            libero_extra.summarize(base, suite, args.steps)
+            return
+        if not args.suite:
+            root = out.parent if args.steps == 5000 else base / 'evaluations/paper-15k-extra'
+            seeds = (44,) if args.steps == 5000 else (42, 43)
+            if all((root / f'{suite}_s{s}_paired.csv').is_file() for s in seeds):
+                libero_extra.summarize(base, suite, args.steps)
+    if args.steps == 15000:
+        return
+    for suite in ([args.suite] if args.suite else original):
         root = out.parent
         if suite == 'rlbench_contact_rich':
             root = root / 'rlbench-v2'

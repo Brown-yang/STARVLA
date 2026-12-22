@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
+scripts="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$scripts/../../../.." && pwd)"
 state="$repo/playground/Reproduction/96a101a"
 cd "${STARVLA_SOURCE:-$repo}"
 export PYTHONPATH="$PWD:$state/test-deps" NO_ALBUMENTATIONS_UPDATE=1 WANDB_MODE=offline CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
@@ -9,22 +10,35 @@ exp=examples/StageNormalizedVLA/experiments
 models="$repo/playground/Pretrained_models"
 suite="${1:?suite required}"
 seed="${2:?seed required}"
-budget=5k
+extra=0
+case "$suite" in
+  libero_spatial|libero_object) extra=1 ;;
+esac
+steps=5000
+tag=paper-5k-1b7e827
 if [[ "${EVAL_ONLY:-0}" == 1 && "$suite" == rlbench_contact_rich && "$seed" =~ ^(42|43)$ ]]; then
-  budget=15k
+  tag=paper-15k-1b7e827
+  steps=15000
+elif (( extra )) && [[ "$seed" =~ ^(42|43)$ ]]; then
+  tag=paper-15k-extra
+  steps=15000
 elif [[ "$seed" != 44 ]]; then
-  echo "Use seed 44 for 5k training or EVAL_ONLY=1 for historical RLBench seeds 42 and 43" >&2
+  echo "Use seed 44 for 5k training or 42/43 for Spatial, Object and historical RLBench replay" >&2
   exit 2
 fi
-run="$repo/playground/Checkpoints/paper-${budget}-1b7e827"
-eval_root="$repo/playground/evaluations/paper-${budget}-1b7e827"
+run="$repo/playground/Checkpoints/$tag"
+eval_root="$repo/playground/evaluations/$tag"
 horizons=(4 8 16 32)
 case "$suite" in
-  libero_goal|libero_10) data="$repo/playground/Datasets/LEROBOT_LIBERO_DATA" ;;
+  libero_goal|libero_10|libero_spatial|libero_object) data="$repo/playground/Datasets/LEROBOT_LIBERO_DATA" ;;
   rlbench_contact_rich) data="$repo/playground/Datasets/LEROBOT_RLBENCH_DATA" ;;
   *) exit 2 ;;
 esac
-common=(--seed "$seed" --run-root "$run" --steps 5000 --batch-size 4 --num-processes 1 --vlm "$models/Qwen2.5-VL-3B-Instruct" --data-root "$data")
+if (( extra )); then
+  "$py" "$scripts/prepare_libero.py" --data-root "$data" --suite "$suite"
+  export MAX_TASKS=-1 STARVLA_DIR="$PWD"
+fi
+common=(--seed "$seed" --run-root "$run" --steps "$steps" --batch-size 4 --num-processes 1 --vlm "$models/Qwen2.5-VL-3B-Instruct" --data-root "$data")
 annotate() {
   local ds="$1" camera="$2" i
   [[ -s "$ds/meta/stage_annotations.jsonl" ]] && return 0
@@ -43,7 +57,7 @@ train() {
   if [[ ! -s "$run/$name/final_model/pytorch_model.pt" ]]; then
     local -a resume=()
     if compgen -G "$run/$name/checkpoints/steps_*_trainer_state.pt" >/dev/null; then resume+=(--resume); fi
-    echo "$(date -Is) training $name, max_steps=5000"
+    echo "$(date -Is) training $name, max_steps=$steps"
     "$py" "$exp/train_paper.py" "$suite" "$variant" "${common[@]}" "${resume[@]}" "$@"
   fi
 }
@@ -76,6 +90,10 @@ else
     annotate "$data/${suite}_no_noops_1.0.0_lerobot" observation.images.image
   fi
   "$py" "$exp/train_paper.py" "$suite" fixed --horizon 8 --bc-checkpoint "$bc" "${common[@]}" --check-assets
+  if (( extra )); then
+    "$py" "$scripts/e1_stages.py" --suite "$suite"
+    "$py" "$exp/train_paper.py" "$suite" full --bc-checkpoint "$bc" "${common[@]}" --check-assets
+  fi
   order=("${horizons[@]}")
   if [[ "$suite" == libero_10 ]]; then order=(8 4 16 32); fi
   for h in "${order[@]}"; do
@@ -119,10 +137,10 @@ if [[ "$suite" == rlbench_contact_rich ]]; then
   evaluate "${suite}_endpoint_s${seed}" smoke 0 1 2
 fi
 for h in "${horizons[@]}"; do evaluate "${suite}_fixed_h${h}_s${seed}" val 0 10; done
-best_h=$("$py" - "$eval_root" "$suite" "$seed" "${horizons[@]}" <<'PY'
+best_h=$("$py" - "$eval_root" "$suite" "$seed" "$run" "${horizons[@]}" <<'PY'
 import json, sys
 from pathlib import Path
-root, suite, seed, *horizons = sys.argv[1:]
+root, suite, seed, runs, *horizons = sys.argv[1:]
 def successes(h):
     folder = Path(root) / f"{suite}_fixed_h{h}_s{seed}" / "val"
     if suite == "rlbench_contact_rich":
@@ -134,7 +152,11 @@ def successes(h):
     if len(rows) != 100:
         raise ValueError(f"Incomplete validation: {folder}")
     return sum(row["success"] for row in rows)
-scores = {int(h): successes(h) for h in horizons}
+if suite in ("libero_spatial", "libero_object"):
+    from examples.StageNormalizedVLA.scripts.paper_reproduction.libero_extra import validation
+    scores = validation(Path(root), Path(runs), suite, int(seed))
+else:
+    scores = {int(h): successes(h) for h in horizons}
 if suite == "rlbench_contact_rich":
     from examples.StageNormalizedVLA.experiments.compare_rollouts import load_episodes, paired_rows
     reference = None
@@ -163,5 +185,6 @@ task=0
 if [[ "$suite" == rlbench_contact_rich ]]; then count=20; task=plug_charger_in_power_supply; fi
 evaluate "$fixed" test 10 "$count"
 evaluate "$endpoint" test 10 "$count"
+if (( extra )); then evaluate "${suite}_full_s${seed}" test 10 "$count"; fi
 "$py" "$exp/compare_rollouts.py" --fixed "$eval_root/$fixed/test" --endpoint "$eval_root/$endpoint/test" --task "$task" --episode 10 --figure "$eval_root/${suite}_s${seed}_reset10.png" > "$eval_root/${suite}_s${seed}_paired.csv.tmp"
 mv "$eval_root/${suite}_s${seed}_paired.csv.tmp" "$eval_root/${suite}_s${seed}_paired.csv"

@@ -1,9 +1,11 @@
 # Beyond Fixed Horizons 期刊实验复现
 
-从仓库根目录执行以下 Bash 命令。已有 LIBERO 环境的服务器可以从 **LIBERO-Long（代码名 `libero_10`）** 开始。训练、仿真、结果统计可分别运行。所有定量结果都由服务器上的策略 rollout 产生。
+从仓库根目录执行以下 Bash 命令。已有 Goal、Long 环境的服务器可直接用[新增两套的 15k 队列](scripts/paper_reproduction/README.md)。下方为逐步执行示例，Long 的代码名是 `libero_10`。训练、仿真、结果统计可分别运行。所有定量结果都由服务器上的策略 rollout 产生。
 
 | 实验 | 训练输入 | 评测 |
 | --- | --- | --- |
+| LIBERO-Spatial | Spatial 示范，7 维动作 | 10 个空间关系任务 |
+| LIBERO-Object | Object 示范，7 维动作 | 10 个物体选择任务 |
 | LIBERO-Goal | Goal 示范，7 维动作 | 10 个目标操作任务 |
 | LIBERO-Long | Long 示范，7 维动作 | 10 个长时序组合任务 |
 | RLBench | 插充电器、叠积木、抓取抬升示范，8 维绝对末端动作 | 默认插充电器与叠积木；可加 `pick_and_lift` |
@@ -20,10 +22,10 @@ export RL_DATA="$PWD/playground/Datasets/LEROBOT_RLBENCH_DATA"
 export VLM="$PWD/playground/Pretrained_models/Qwen2.5-VL-3B-Instruct"
 
 hf download Qwen/Qwen2.5-VL-3B-Instruct --local-dir "$VLM"
-for suite in libero_goal libero_10; do
+for suite in libero_goal libero_10 libero_spatial libero_object; do
   name="${suite}_no_noops_1.0.0_lerobot"
   hf download "IPEC-COMMUNITY/$name" --repo-type dataset --local-dir "$LIB_DATA/$name"
-  cp examples/LIBERO/train_files/modality.json "$LIB_DATA/$name/meta/modality.json"
+  cp -n examples/LIBERO/train_files/modality.json "$LIB_DATA/$name/meta/modality.json"
 done
 
 for task in pick_and_lift plug_charger_in_power_supply stack_blocks; do
@@ -59,8 +61,10 @@ annotate_dataset() {
     --merge-short-stages 2 --smooth-label-flips 1 --output "$ds/meta/stage_annotations.jsonl"
 }
 annotate_dataset "$LIB_DATA/libero_10_no_noops_1.0.0_lerobot" observation.images.image
-# Goal 和三套 RLBench 数据使用同一函数：
-# annotate_dataset "$LIB_DATA/libero_goal_no_noops_1.0.0_lerobot" observation.images.image
+# 其他套件按需使用同一函数
+# for s in libero_goal libero_spatial libero_object; do
+#   annotate_dataset "$LIB_DATA/${s}_no_noops_1.0.0_lerobot" observation.images.image || break
+# done
 # for d in "$RL_DATA"/rlbench_*; do annotate_dataset "$d" observation.images.front || break; done
 ```
 
@@ -83,7 +87,7 @@ python "$EXP/train_paper.py" "$SUITE" fixed --horizon 8 --bc-checkpoint "$BC" "$
 python "$EXP/train_paper.py" "$SUITE" endpoint --bc-checkpoint "$BC" "${common[@]}"
 ```
 
-正式训练示例。其他套件可将 `SUITE` 改为 `libero_goal` 或 `rlbench_contact_rich`，分别获得自己的 BC。所有方法保持相同的设备数、每卡批量和训练预算。若仅检查命令，添加 `--print-command` 即可。恢复中断的训练时，在原命令后加 `--resume`。
+手动训练示例使用独立的 100k 预算。复现实测 15k 对照请用上方队列。其他套件可将 `SUITE` 改为 `libero_spatial`、`libero_object`、`libero_goal` 或 `rlbench_contact_rich`，分别获得自己的 BC。所有方法保持相同的设备数、每卡批量和训练预算。若仅检查命令，添加 `--print-command` 即可。恢复中断的训练时，在原命令后加 `--resume`。
 
 ```bash
 SUITE=libero_10
@@ -111,19 +115,19 @@ export LIBERO_PYTHON="$PWD/playground/venvs/libero/bin/python"
 export LIBERO_HOME="$PWD/playground/ThirdParty/LIBERO"
 export LIBERO_CONFIG_DIR="$PWD/playground/LIBERO_CONFIG"
 "$LIBERO_PYTHON" "$EXP/smoke_libero_env.py" --libero-home "$LIBERO_HOME" \
-  --config-dir "$LIBERO_CONFIG_DIR" --task-suite libero_10
-export TASK_SUITE_NAME=libero_10 EVAL_SEED=7 SAVE_VIDEOS=1
+  --config-dir "$LIBERO_CONFIG_DIR" --task-suite "$SUITE"
+export TASK_SUITE_NAME="$SUITE" EVAL_SEED=7 SAVE_VIDEOS=1
 eval_libero_run() {
   CKPT="$RUN/$1/final_model/pytorch_model.pt" \
     EVAL_LOG_DIR="$PWD/playground/evaluations/$1/$2" START_EPISODE="$3" NUM_TRIALS="$4" \
     bash examples/StageNormalizedVLA/scripts/run_libero_eval.sh
 }
 # 在每个任务的前 10 个 reset 上选择 H，确定 H 后锁定测试区间。
-for H in 4 8 16 32; do eval_libero_run "libero_10_fixed_h${H}_s42" val 0 10 || break; done
+for H in 4 8 16 32; do eval_libero_run "${SUITE}_fixed_h${H}_s${SEED}" val 0 10 || break; done
 # 这里的 8 是命令示例。用验证集选出的 H 替换。
 BEST_H=8
-eval_libero_run "libero_10_fixed_h${BEST_H}_s42" test 10 40
-eval_libero_run libero_10_endpoint_s42 test 10 40
+eval_libero_run "${SUITE}_fixed_h${BEST_H}_s${SEED}" test 10 40
+eval_libero_run "${SUITE}_endpoint_s${SEED}" test 10 40
 ```
 
 快速评测可用 `MAX_TASKS=1` 和 1 个 reset，并使用单独的输出路径。正式评测保存每个 reset 的首态指纹、成败、实际步数、推理诊断和含终帧的 MP4。默认目录或示例中的 `EVAL_LOG_DIR` 均可复用以接续同一实验。不同 checkpoint、评测设置和 reset 区间应使用不同目录。
@@ -170,7 +174,7 @@ python -m examples.StageNormalizedVLA.experiments.eval_rlbench \
 ```bash
 EVAL="$PWD/playground/evaluations"
 python "$EXP/compare_rollouts.py" \
-  --fixed "$EVAL/libero_10_fixed_h${BEST_H}_s42/test" --endpoint "$EVAL/libero_10_endpoint_s42/test" \
+  --fixed "$EVAL/${SUITE}_fixed_h${BEST_H}_s${SEED}/test" --endpoint "$EVAL/${SUITE}_endpoint_s${SEED}/test" \
   --task 0 --episode 10 --figure "$EVAL/long_task0_reset10.png" > "$EVAL/long_paired.csv"
 ```
 

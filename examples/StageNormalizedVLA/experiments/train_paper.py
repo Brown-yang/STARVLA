@@ -10,12 +10,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 CONFIGS = ROOT / "examples/StageNormalizedVLA/train_files"
+EXTRA_LIBERO = ("libero_spatial", "libero_object")
 HORIZONS = (4, 8, 16, 32)
 
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("suite", choices=["libero_goal", "libero_10", "rlbench_contact_rich"])
+    p.add_argument("suite", choices=["libero_goal", "libero_10", *EXTRA_LIBERO, "rlbench_contact_rich"])
     p.add_argument("variant", choices=["bc", "fixed", "endpoint", "full", "reward_only", "prox_only"])
     p.add_argument("--bc-checkpoint", type=Path, help="Shared frozen-VLM, same-embodiment BC initialization")
     p.add_argument("--vlm", default=str(ROOT / "playground/Pretrained_models/Qwen2.5-VL-3B-Instruct"))
@@ -102,6 +103,7 @@ def main():
         sys.path.insert(0, str(ROOT))
         from examples.StageNormalizedVLA.experiments.check_runtime_assets import check_assets
         report = check_assets(config, overrides=opts, bc_checkpoint=args.bc_checkpoint,
+                              require_complete_annotations=args.suite in EXTRA_LIBERO and args.variant != "bc",
                               require_spf=opts["framework.stage_flow_optimization.enabled"])
         if args.bc_checkpoint and not args.bc_checkpoint.is_file():
             report["ok"] = False

@@ -1,14 +1,23 @@
+import argparse
 from pathlib import Path
 from collections import Counter,defaultdict
 import json,csv
 import numpy as np
 from starVLA.dataloader.stage_annotations import StageAnnotationIndex
 base=(Path(__file__).resolve().parents[4] / 'playground')
-out=base/'evaluations'/'paper-15k-1b7e827'/'e1-stages'
-out.mkdir(exist_ok=True)
-datasets=base/'Datasets'
-dirs=[datasets/'LEROBOT_LIBERO_DATA'/f'libero_{suite}_no_noops_1.0.0_lerobot' for suite in ['10','goal']]
-dirs.extend(datasets/'LEROBOT_RLBENCH_DATA'/('rlbench_'+name) for name in ['plug_charger_in_power_supply','stack_blocks','pick_and_lift'])
+parser = argparse.ArgumentParser(description="E1 training annotations, independent of policy budget")
+parser.add_argument("--suite", choices=("libero_spatial", "libero_object"))
+args = parser.parse_args()
+datasets = base / "Datasets"
+if args.suite:
+    out = base / "evaluations/e1-stages" / args.suite
+    dirs = [datasets / "LEROBOT_LIBERO_DATA" / f"{args.suite}_no_noops_1.0.0_lerobot"]
+else:
+    out = base / "evaluations/paper-15k-1b7e827/e1-stages"
+    dirs = [datasets / "LEROBOT_LIBERO_DATA" / f"libero_{suite}_no_noops_1.0.0_lerobot" for suite in ("10", "goal")]
+    dirs.extend(datasets / "LEROBOT_RLBENCH_DATA" / ("rlbench_" + name)
+                for name in ("plug_charger_in_power_supply", "stack_blocks", "pick_and_lift"))
+out.mkdir(parents=True, exist_ok=True)
 rows=[]
 hist=[]
 totals=[]

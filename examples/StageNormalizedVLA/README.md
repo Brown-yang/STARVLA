@@ -1,6 +1,6 @@
 # Stage-Normalized VLA
 
-[期刊复现指南：LIBERO-Long、RLBench、配对评测及录像](PAPER_REPRODUCTION.md) · [当前复现进展](PAPER_REPRODUCTION_PROGRESS.md)
+[期刊复现指南（LIBERO-Spatial、Object、Goal、Long 和 RLBench）](PAPER_REPRODUCTION.md) · [当前复现进展](PAPER_REPRODUCTION_PROGRESS.md)
 
 This example is the implementation entry point for
 `current_idea_stage_normalized_vla.md`.
