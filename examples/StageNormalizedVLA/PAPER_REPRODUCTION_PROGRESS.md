@@ -1,5 +1,13 @@
 # Beyond Fixed Horizons 实验复现清单
 
+## 2026-12-27 进展
+
+[实测结果与论文图表](../../paper/results/reproduction-2026-12-27/) · [训练和测评队列](scripts/paper_reproduction/seed42/) · [逐回合录像索引](../../paper/results/reproduction-2026-12-27/episodes.csv)
+
+- 本次采用 H=8、Semantic Endpoint 和 Full 三种方法，种子 42，每组 15,000 步。主实验 15/15 组、E4 6/10 组测评已核验。RLBench 重新测评后三种方法均为 0/40。
+- E1 已汇总四个 LIBERO 套件。E3 和 E7 仅有离线与终态窗口诊断。下方保留原始多种子验收要求和历史进展。
+- 录像在 Hugging Face 私有数据集保存。GitHub 只保留路径、校验值、统计、图表和代码。
+
 ## 2026-12-22 进展
 
 [实验结果、配对统计和对照图](../../paper/results/reproduction-2026-12-22/) · [录像索引](../../paper/results/reproduction-2026-12-22/videos.csv) · [复现脚本](scripts/paper_reproduction/)

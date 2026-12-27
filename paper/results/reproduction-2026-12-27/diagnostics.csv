@@ -1,0 +1,5 @@
+suite,success,episodes,steps,tracker_calls,switches_per_100_steps
+libero_goal,0,178,53400,6764,3.684
+libero_goal,1,222,25024,3229,4.564
+libero_10,0,356,185120,23140,3.035
+libero_10,1,44,13170,1666,2.878

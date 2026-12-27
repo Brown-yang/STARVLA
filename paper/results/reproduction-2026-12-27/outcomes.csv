@@ -1,0 +1,127 @@
+suite,model,task,n,successes,mean_steps,end_reasons
+libero_goal,fixed_h8,open the middle drawer of the cabinet,40,17,239.72,{}
+libero_goal,fixed_h8,open the top drawer and put the bowl inside,40,16,258.32,{}
+libero_goal,fixed_h8,push the plate to the front of the stove,40,16,244.32,{}
+libero_goal,fixed_h8,put the bowl on the plate,40,23,201.42,{}
+libero_goal,fixed_h8,put the bowl on the stove,40,32,130.12,{}
+libero_goal,fixed_h8,put the bowl on top of the cabinet,40,33,130.48,{}
+libero_goal,fixed_h8,put the cream cheese in the bowl,40,6,271.0,{}
+libero_goal,fixed_h8,put the wine bottle on the rack,40,13,246.1,{}
+libero_goal,fixed_h8,put the wine bottle on top of the cabinet,40,27,157.82,{}
+libero_goal,fixed_h8,turn on the stove,40,39,81.92,{}
+libero_goal,endpoint,open the middle drawer of the cabinet,40,23,225.62,{}
+libero_goal,endpoint,open the top drawer and put the bowl inside,40,5,291.75,{}
+libero_goal,endpoint,push the plate to the front of the stove,40,16,243.78,{}
+libero_goal,endpoint,put the bowl on the plate,40,18,214.45,{}
+libero_goal,endpoint,put the bowl on the stove,40,36,108.75,{}
+libero_goal,endpoint,put the bowl on top of the cabinet,40,35,124.35,{}
+libero_goal,endpoint,put the cream cheese in the bowl,40,12,239.28,{}
+libero_goal,endpoint,put the wine bottle on the rack,40,7,273.52,{}
+libero_goal,endpoint,put the wine bottle on top of the cabinet,40,32,142.2,{}
+libero_goal,endpoint,turn on the stove,40,38,96.9,{}
+libero_goal,full,open the middle drawer of the cabinet,40,15,245.4,{}
+libero_goal,full,open the top drawer and put the bowl inside,40,16,262.58,{}
+libero_goal,full,push the plate to the front of the stove,40,6,276.73,{}
+libero_goal,full,put the bowl on the plate,40,20,208.92,{}
+libero_goal,full,put the bowl on the stove,40,35,114.6,{}
+libero_goal,full,put the bowl on top of the cabinet,40,33,134.5,{}
+libero_goal,full,put the cream cheese in the bowl,40,11,242.2,{}
+libero_goal,full,put the wine bottle on the rack,40,13,246.55,{}
+libero_goal,full,put the wine bottle on top of the cabinet,40,28,160.5,{}
+libero_goal,full,turn on the stove,40,37,102.32,{}
+libero_10,fixed_h8,pick up the book and place it in the back compartment of the caddy,40,5,480.35,{}
+libero_10,fixed_h8,put both moka pots on the stove,40,1,517.08,{}
+libero_10,fixed_h8,put both the alphabet soup and the cream cheese box in the basket,40,0,520.0,{}
+libero_10,fixed_h8,put both the alphabet soup and the tomato sauce in the basket,40,1,514.22,{}
+libero_10,fixed_h8,put both the cream cheese box and the butter in the basket,40,1,515.62,{}
+libero_10,fixed_h8,put the black bowl in the bottom drawer of the cabinet and close it,40,13,445.7,{}
+libero_10,fixed_h8,put the white mug on the left plate and put the yellow and white mug on the right plate,40,1,513.65,{}
+libero_10,fixed_h8,put the white mug on the plate and put the chocolate pudding to the right of the plate,40,2,512.9,{}
+libero_10,fixed_h8,put the yellow and white mug in the microwave and close it,40,3,504.88,{}
+libero_10,fixed_h8,turn on the stove and put the moka pot on it,40,16,419.15,{}
+libero_10,endpoint,pick up the book and place it in the back compartment of the caddy,40,12,437.5,{}
+libero_10,endpoint,put both moka pots on the stove,40,0,520.0,{}
+libero_10,endpoint,put both the alphabet soup and the cream cheese box in the basket,40,2,514.65,{}
+libero_10,endpoint,put both the alphabet soup and the tomato sauce in the basket,40,2,510.58,{}
+libero_10,endpoint,put both the cream cheese box and the butter in the basket,40,5,498.95,{}
+libero_10,endpoint,put the black bowl in the bottom drawer of the cabinet and close it,40,8,483.12,{}
+libero_10,endpoint,put the white mug on the left plate and put the yellow and white mug on the right plate,40,1,516.3,{}
+libero_10,endpoint,put the white mug on the plate and put the chocolate pudding to the right of the plate,40,0,520.0,{}
+libero_10,endpoint,put the yellow and white mug in the microwave and close it,40,3,506.98,{}
+libero_10,endpoint,turn on the stove and put the moka pot on it,40,11,449.18,{}
+libero_10,full,pick up the book and place it in the back compartment of the caddy,40,5,480.8,{}
+libero_10,full,put both moka pots on the stove,40,0,520.0,{}
+libero_10,full,put both the alphabet soup and the cream cheese box in the basket,40,1,516.8,{}
+libero_10,full,put both the alphabet soup and the tomato sauce in the basket,40,0,520.0,{}
+libero_10,full,put both the cream cheese box and the butter in the basket,40,2,512.02,{}
+libero_10,full,put the black bowl in the bottom drawer of the cabinet and close it,40,9,472.82,{}
+libero_10,full,put the white mug on the left plate and put the yellow and white mug on the right plate,40,1,513.08,{}
+libero_10,full,put the white mug on the plate and put the chocolate pudding to the right of the plate,40,4,513.92,{}
+libero_10,full,put the yellow and white mug in the microwave and close it,40,1,513.52,{}
+libero_10,full,turn on the stove and put the moka pot on it,40,12,443.35,{}
+rlbench_contact_rich,fixed_h8,plug_charger_in_power_supply,20,0,181.15,"{""invalid_sim_action"": 5, ""timeout"": 15}"
+rlbench_contact_rich,fixed_h8,stack_blocks,20,0,193.3,"{""invalid_sim_action"": 3, ""timeout"": 17}"
+rlbench_contact_rich,endpoint,plug_charger_in_power_supply,20,0,174.1,"{""invalid_sim_action"": 8, ""timeout"": 12}"
+rlbench_contact_rich,endpoint,stack_blocks,20,0,187.1,"{""invalid_sim_action"": 4, ""timeout"": 16}"
+rlbench_contact_rich,full,plug_charger_in_power_supply,20,0,181.75,"{""invalid_sim_action"": 10, ""timeout"": 10}"
+rlbench_contact_rich,full,stack_blocks,20,0,179.45,"{""invalid_sim_action"": 7, ""timeout"": 13}"
+libero_spatial,fixed_h8,pick up the black bowl between the plate and the ramekin and place it on the plate,40,24,143.4,{}
+libero_spatial,fixed_h8,pick up the black bowl from table center and place it on the plate,40,29,134.02,{}
+libero_spatial,fixed_h8,pick up the black bowl in the top drawer of the wooden cabinet and place it on the plate,40,18,179.1,{}
+libero_spatial,fixed_h8,pick up the black bowl next to the cookie box and place it on the plate,40,28,148.9,{}
+libero_spatial,fixed_h8,pick up the black bowl next to the plate and place it on the plate,40,20,163.65,{}
+libero_spatial,fixed_h8,pick up the black bowl next to the ramekin and place it on the plate,40,29,152.95,{}
+libero_spatial,fixed_h8,pick up the black bowl on the cookie box and place it on the plate,40,28,143.2,{}
+libero_spatial,fixed_h8,pick up the black bowl on the ramekin and place it on the plate,40,18,166.85,{}
+libero_spatial,fixed_h8,pick up the black bowl on the stove and place it on the plate,40,26,157.1,{}
+libero_spatial,fixed_h8,pick up the black bowl on the wooden cabinet and place it on the plate,40,14,186.25,{}
+libero_spatial,endpoint,pick up the black bowl between the plate and the ramekin and place it on the plate,40,30,129.85,{}
+libero_spatial,endpoint,pick up the black bowl from table center and place it on the plate,40,32,128.72,{}
+libero_spatial,endpoint,pick up the black bowl in the top drawer of the wooden cabinet and place it on the plate,40,14,187.85,{}
+libero_spatial,endpoint,pick up the black bowl next to the cookie box and place it on the plate,40,28,147.88,{}
+libero_spatial,endpoint,pick up the black bowl next to the plate and place it on the plate,40,27,143.4,{}
+libero_spatial,endpoint,pick up the black bowl next to the ramekin and place it on the plate,40,27,152.95,{}
+libero_spatial,endpoint,pick up the black bowl on the cookie box and place it on the plate,40,22,155.2,{}
+libero_spatial,endpoint,pick up the black bowl on the ramekin and place it on the plate,40,26,145.72,{}
+libero_spatial,endpoint,pick up the black bowl on the stove and place it on the plate,40,25,157.6,{}
+libero_spatial,endpoint,pick up the black bowl on the wooden cabinet and place it on the plate,40,15,194.18,{}
+libero_spatial,full,pick up the black bowl between the plate and the ramekin and place it on the plate,40,29,127.08,{}
+libero_spatial,full,pick up the black bowl from table center and place it on the plate,40,24,147.2,{}
+libero_spatial,full,pick up the black bowl in the top drawer of the wooden cabinet and place it on the plate,40,11,198.45,{}
+libero_spatial,full,pick up the black bowl next to the cookie box and place it on the plate,40,29,141.07,{}
+libero_spatial,full,pick up the black bowl next to the plate and place it on the plate,40,13,184.3,{}
+libero_spatial,full,pick up the black bowl next to the ramekin and place it on the plate,40,25,164.9,{}
+libero_spatial,full,pick up the black bowl on the cookie box and place it on the plate,40,19,164.45,{}
+libero_spatial,full,pick up the black bowl on the ramekin and place it on the plate,40,21,157.35,{}
+libero_spatial,full,pick up the black bowl on the stove and place it on the plate,40,24,164.3,{}
+libero_spatial,full,pick up the black bowl on the wooden cabinet and place it on the plate,40,11,192.05,{}
+libero_object,fixed_h8,pick up the alphabet soup and place it in the basket,40,26,199.1,{}
+libero_object,fixed_h8,pick up the bbq sauce and place it in the basket,40,22,205.18,{}
+libero_object,fixed_h8,pick up the butter and place it in the basket,40,27,210.32,{}
+libero_object,fixed_h8,pick up the chocolate pudding and place it in the basket,40,34,179.0,{}
+libero_object,fixed_h8,pick up the cream cheese and place it in the basket,40,25,199.2,{}
+libero_object,fixed_h8,pick up the ketchup and place it in the basket,40,33,175.0,{}
+libero_object,fixed_h8,pick up the milk and place it in the basket,40,24,199.75,{}
+libero_object,fixed_h8,pick up the orange juice and place it in the basket,40,12,237.5,{}
+libero_object,fixed_h8,pick up the salad dressing and place it in the basket,40,23,207.52,{}
+libero_object,fixed_h8,pick up the tomato sauce and place it in the basket,40,18,229.9,{}
+libero_object,endpoint,pick up the alphabet soup and place it in the basket,40,30,191.8,{}
+libero_object,endpoint,pick up the bbq sauce and place it in the basket,40,25,197.42,{}
+libero_object,endpoint,pick up the butter and place it in the basket,40,33,184.62,{}
+libero_object,endpoint,pick up the chocolate pudding and place it in the basket,40,38,173.02,{}
+libero_object,endpoint,pick up the cream cheese and place it in the basket,40,27,200.58,{}
+libero_object,endpoint,pick up the ketchup and place it in the basket,40,31,177.58,{}
+libero_object,endpoint,pick up the milk and place it in the basket,40,27,194.12,{}
+libero_object,endpoint,pick up the orange juice and place it in the basket,40,24,197.22,{}
+libero_object,endpoint,pick up the salad dressing and place it in the basket,40,20,205.7,{}
+libero_object,endpoint,pick up the tomato sauce and place it in the basket,40,16,233.3,{}
+libero_object,full,pick up the alphabet soup and place it in the basket,40,28,197.22,{}
+libero_object,full,pick up the bbq sauce and place it in the basket,40,27,183.75,{}
+libero_object,full,pick up the butter and place it in the basket,40,30,194.38,{}
+libero_object,full,pick up the chocolate pudding and place it in the basket,40,34,178.95,{}
+libero_object,full,pick up the cream cheese and place it in the basket,40,28,198.0,{}
+libero_object,full,pick up the ketchup and place it in the basket,40,32,177.9,{}
+libero_object,full,pick up the milk and place it in the basket,40,20,212.72,{}
+libero_object,full,pick up the orange juice and place it in the basket,40,18,218.1,{}
+libero_object,full,pick up the salad dressing and place it in the basket,40,23,197.8,{}
+libero_object,full,pick up the tomato sauce and place it in the basket,40,8,262.05,{}

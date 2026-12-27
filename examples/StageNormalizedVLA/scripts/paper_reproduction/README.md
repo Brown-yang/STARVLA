@@ -1,5 +1,7 @@
 # 训练、评测与证据导出
 
+[2026-12-27 固定 H=8 与消融结果](../../../../paper/results/reproduction-2026-12-27/) · [15k 并行队列与校验](seed42/)
+
 [2026-12-22 结果及限制](../../../../paper/results/reproduction-2026-12-22/) · [环境准备](../../PAPER_REPRODUCTION.md)
 
 在仓库根目录、已激活的 StarVLA 环境中执行。脚本沿用服务器的 `playground/` 数据、模型、仿真环境和输出目录布局。训练代码基线为 `96a101a`。如通过 `STARVLA_SOURCE` 指向独立工作树，须确保其包含本次的 RLBench 独立重置修复。可用 `STARVLA_PYTHON` 指定解释器。

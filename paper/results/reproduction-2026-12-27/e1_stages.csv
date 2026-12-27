@@ -1,0 +1,5 @@
+dataset,trajectories,frames,annotated_frames,eligible_frames,eligible_pct,stage,segments,duration_q1,duration_median,duration_q3,iqr,h4_cross_pct,h8_cross_pct,h16_cross_pct,h32_cross_pct
+libero_spatial_no_noops_1.0.0_lerobot,432,52970,52970,39146,73.9022,all,2334,12.0,19.0,27.0,15.0,18.5766,37.5492,65.6619,83.2013
+libero_object_no_noops_1.0.0_lerobot,454,66984,66984,52456,78.3112,all,2245,15.0,25.0,32.0,17.0,13.6057,27.2476,52.0474,72.9316
+libero_goal_no_noops_1.0.0_lerobot,428,52042,52042,38346,73.6828,all,1935,18.0,22.0,36.0,18.0,14.7734,29.7189,55.8754,81.6956
+libero_10_no_noops_1.0.0_lerobot,379,101469,101469,89341,88.0476,all,2790,25.0,28.0,40.0,15.0,10.7286,21.4694,43.0306,73.5967

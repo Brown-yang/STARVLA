@@ -1,0 +1,7 @@
+suite,reference,variant,pairs,variant_only,reference_only,delta_pp,lo95_pp,hi95_pp
+libero_10,full,neither,400,28,21,1.75,-1.5,5.25
+libero_10,full,reward_only,400,26,22,1.0,-2.25,4.5
+libero_10,full,prox_only,400,34,26,2.0,-1.75,5.75
+libero_goal,full,neither,400,58,54,1.0,-4.0,6.0
+libero_goal,full,reward_only,400,52,42,2.5,-2.25,7.0
+libero_goal,full,prox_only,400,70,50,5.0,-0.25,10.25
