@@ -43,4 +43,23 @@ E3 和 E7 是局部诊断。独立人工标注、闭环暂停恢复、完整轨�
 
 - [全部正式回合](episodes.csv) 有 7,320 条，包含初态指纹、实际成败、解码帧数和录像路径。主实验 4,920 个视频和已完成消融 2,400 个视频已逐帧核验，共 2,125,131 帧。
 - [三方法配对表](all_resets.csv) 覆盖 1,640 个初态。[选例表](video_selection.csv) 按观察到的成败组合选择 33 组、99 个视频，仅供选图。
-- [录像总索引](videos.csv) 的路径相对于 Hugging Face 数据集根目录。该清单还包含早期、验证、冒烟测试和进行中的视频。请以正式回合表确定统计范围。视频分批同步中，完成后将补充固定版本链接。
+- [录像总索引](videos.csv) 的路径相对于 Hugging Face 数据集根目录。该清单还包含早期、验证、冒烟测试和进行中的视频。请以正式回合表确定统计范围。截至北京时间 2026-12-27 19:50，本次快照共包含 12,457 个 MP4，逐文件核对远端大小与 SHA-256 通过。包括上次保留的 5,024 个和本次新增的 7,433 个。持续测评中新生成的回合以此时间为界。
+
+[点击浏览 33 组视频对照](video_examples.md) · [固定版本数据集](https://huggingface.co/datasets/brownyangw/STARVLA-rollouts/tree/9fbdb5d039296486664d59ed1f920cf87b79743c) · [数据集内快照索引](https://huggingface.co/datasets/brownyangw/STARVLA-rollouts/tree/9fbdb5d039296486664d59ed1f920cf87b79743c/snapshots/2026-12-27)
+
+| 录像目录 | 文件数 |
+| --- | ---: |
+| `runs/e4-15k/` | 2,675 |
+| `runs/endpoint-full-15k/` | 2,480 |
+| `runs/fixed-h8-15k/` | 1,460 |
+| `runs/paper-30k-1b7e827/` | 2 |
+| `runs/paper-5k-1b7e827/` | 815 |
+| `runs/paper-96a101a/` | 1 |
+| 12 月 22 日已有录像 | 5,024 |
+
+数据集保持私有。登录获授权的 Hugging Face 账户后，可以按下方命令下载快照并校验。下载量约 3.20 GB。
+
+```bash
+hf download brownyangw/STARVLA-rollouts --repo-type dataset --revision 9fbdb5d039296486664d59ed1f920cf87b79743c --local-dir /path/to/STARVLA-rollouts
+python examples/StageNormalizedVLA/scripts/paper_reproduction/seed42/verify_snapshot.py paper/results/reproduction-2026-12-27 --movies /path/to/STARVLA-rollouts
+```
