@@ -1,6 +1,6 @@
 # 训练、评测与证据导出
 
-[2026-12-27 固定 H=8 与消融结果](../../../../paper/results/reproduction-2026-12-27/) · [15k 并行队列与校验](seed42/)
+[2026-12-28 主实验与完整 E4](../../../../paper/results/reproduction-2026-12-28/) · [2026-12-27 固定 H=8 与消融结果](../../../../paper/results/reproduction-2026-12-27/) · [15k 并行队列与校验](seed42/)
 
 [2026-12-22 结果及限制](../../../../paper/results/reproduction-2026-12-22/) · [环境准备](../../PAPER_REPRODUCTION.md)
 

@@ -82,14 +82,16 @@ def update():
     f.text(
         0.037,
         0.022,
-        "Dynamics loss weight is 0.1 for the first section and 0 for the second. Pending tests are excluded.",
+        "Dynamics loss weight is 0.1 for the first section and 0 for the second."
+        + (" Pending tests are excluded." if len(done) < 10 else ""),
         size=8.5,
         color=dim,
     )
     save(f, "e4_ablation")
     tex(
         "e4_ablation",
-        r"Ablation success rates (\%) on 400 resets per suite. Seed 42. The first four rows use dynamics weight 0.1, the last three use 0. Dashes indicate pending results.",
+        r"Ablation success rates (\%) on 400 resets per suite. Seed 42. The first four rows use dynamics weight 0.1, the last three use 0."
+        + (" Dashes indicate pending results." if len(done) < 10 else ""),
         ["Variant", "Goal", "Long"],
         rows,
     )

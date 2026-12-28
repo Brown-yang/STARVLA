@@ -1,0 +1,9 @@
+group,suite,variant,quantity,dof,simulation_time_s
+main,libero_10,full,QACC,9,0.5480
+main,libero_10,full,QACC,9,4.0340
+e4,libero_10,coarse,QACC,9,0.5480
+e4,libero_10,neither,QACC,9,0.5480
+e4,libero_10,reward_only,QACC,9,0.5480
+e4,libero_10,uniform,QACC,9,0.5480
+e4,libero_10,uniform,QACC,13,7.6640
+e4,libero_10,uniform,QACC,14,5.9300

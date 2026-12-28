@@ -1,5 +1,13 @@
 # Beyond Fixed Horizons 实验复现清单
 
+## 2026-12-28 进展
+
+[单种子结果与论文图表](../../paper/results/reproduction-2026-12-28/) · [E4 配对统计](../../paper/results/reproduction-2026-12-28/e4_paired.csv) · [视频对照](../../paper/results/reproduction-2026-12-28/video_examples.md) · [复核命令](scripts/paper_reproduction/seed42/)
+
+- 12 月 28 日 06:24 完成训练，08:45 完成最后一组测评。训练种子 42，每组 15,000 步，测评种子 7。固定 H=8、Semantic Endpoint 和 Full 在五个套件的 15 组主实验与 E4 的 10 组消融均已核验。
+- 8,920 个正式回合均有对应的录像、初态指纹和成败记录。Long 日志含 8 条 MuJoCo 数值不稳定警告，保留全部结果并单列警告。
+- 这里记录精简方案的完成情况。下方历史清单中的多种子及选 H 要求仍保留。E3 和 E7 仅完成诊断，E6 未开展。
+
 ## 2026-12-27 进展
 
 [实测结果与论文图表](../../paper/results/reproduction-2026-12-27/) · [训练和测评队列](scripts/paper_reproduction/seed42/) · [逐回合录像索引](../../paper/results/reproduction-2026-12-27/episodes.csv)

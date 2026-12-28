@@ -1,0 +1,12 @@
+group,videos,frames,issues
+libero_10-coarse,400,197775,0
+libero_10-neither,400,199071,0
+libero_10-prox_only,400,199229,0
+libero_10-reward_only,400,199294,0
+libero_10-uniform,400,200782,0
+libero_goal-coarse,400,79874,0
+libero_goal-neither,400,80238,0
+libero_goal-prox_only,400,77691,0
+libero_goal-reward_only,400,78674,0
+libero_goal-uniform,400,79230,0
+main,4920,1290934,0

@@ -1,6 +1,6 @@
 # 15,000 步单种子实验
 
-[结果与已知限制](../../../../../paper/results/reproduction-2026-12-27/) · [环境与数据准备](../../../PAPER_REPRODUCTION.md)
+[结果与已知限制](../../../../../paper/results/reproduction-2026-12-28/) · [环境与数据准备](../../../PAPER_REPRODUCTION.md)
 
 本目录保存 2026 年 12 月复现使用的队列、配方检查、诊断与制图代码。训练种子 42，测评种子 7。主实验固定 H=8，语义终点和 Full 各自独立评测。四套 LIBERO 和两个 RLBench 任务的结果分别汇总。训练核心版本为 `e8169c3`，复用的早期 Goal、Long 产物详见结果页。
 
@@ -10,7 +10,7 @@
 
 ```bash
 src=examples/StageNormalizedVLA/scripts/paper_reproduction/seed42
-results=paper/results/reproduction-2026-12-27
+results=paper/results/reproduction-2026-12-28
 python "$src/verify_snapshot.py" "$results"
 python "$src/verify_snapshot.py" "$results" --movies /path/to/STARVLA-rollouts
 ```

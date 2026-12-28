@@ -1,0 +1,16 @@
+suite,baseline,comparison,pairs,base_success,compare_success,base_only,compare_only,delta_pp,lower95_pp,upper95_pp
+libero_goal,fixed_h8,endpoint,400,222,222,61,61,0.0,-5.25,5.25
+libero_goal,fixed_h8,full,400,222,214,63,55,-2.0,-7.25,3.25
+libero_goal,endpoint,full,400,222,214,74,66,-2.0,-7.5,3.5
+libero_10,fixed_h8,endpoint,400,43,44,34,35,0.25,-3.75,4.25
+libero_10,fixed_h8,full,400,43,35,36,28,-2.0,-6.0,2.0
+libero_10,endpoint,full,400,44,35,36,27,-2.25,-6.0,1.5
+rlbench_contact_rich,fixed_h8,endpoint,40,0,0,0,0,0.0,0.0,0.0
+rlbench_contact_rich,fixed_h8,full,40,0,0,0,0,0.0,0.0,0.0
+rlbench_contact_rich,endpoint,full,40,0,0,0,0,0.0,0.0,0.0
+libero_spatial,fixed_h8,endpoint,400,234,246,62,74,3.0,-2.75,8.5
+libero_spatial,fixed_h8,full,400,234,206,80,52,-7.0,-12.5,-1.5
+libero_spatial,endpoint,full,400,246,206,87,47,-10.0,-15.5,-4.5
+libero_object,fixed_h8,endpoint,400,244,271,43,70,6.75,1.5,11.75
+libero_object,fixed_h8,full,400,244,248,51,55,1.0,-4.0,5.75
+libero_object,endpoint,full,400,271,248,69,46,-5.75,-10.75,-0.5
